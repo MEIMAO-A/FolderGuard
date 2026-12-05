@@ -145,7 +145,10 @@ internal static class Program
     {
         try
         {
-            return File.Exists(ExitFlagPath());
+            string path = ExitFlagPath();
+            // 标记文件内容为 "1" 表示用户主动退出；"0" 表示运行中。
+            return File.Exists(path) &&
+                   string.Equals(File.ReadAllText(path).Trim(), "1", StringComparison.Ordinal);
         }
         catch
         {

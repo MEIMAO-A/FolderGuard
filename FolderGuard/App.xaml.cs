@@ -23,6 +23,7 @@ public partial class App : Application
     private bool _exiting;
     private bool _settingsPromptOpen;
     private System.Threading.Timer? _updateTimer;
+    private System.Threading.Timer? _guardTimer;
 
     public App()
     {
@@ -129,6 +130,21 @@ public partial class App : Application
             GuardTrio.EnsureRunning();
         }
         _keepAliveWindow = CreateKeepAliveWindow();
+
+        // 进程保护：主程序周期性确保三进程守卫存活（参考 ShutdownTimer 的 MainTick）。
+        _guardTimer = new System.Threading.Timer(
+            _ =>
+            {
+                try
+                {
+                    if (_store?.IsConfigured == true) GuardTrio.EnsureRunning();
+                }
+                catch
+                {
+                    // ignore
+                }
+            },
+            null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
 
         // 自动更新：启动 5 秒后检查一次，之后每 6 小时检查。
         _updateTimer = new System.Threading.Timer(
@@ -273,6 +289,7 @@ public partial class App : Application
         try { _keepAliveWindow?.Close(); } catch { /* ignore */ }
         try { _singleInstance?.Dispose(); } catch { /* ignore */ }
         try { _updateTimer?.Dispose(); } catch { /* ignore */ }
+        try { _guardTimer?.Dispose(); } catch { /* ignore */ }
         try { _mainEvent?.Dispose(); } catch { /* ignore */ }
 
         // 主动退出：先写退出标记，再停止三进程守护，避免守卫把主程序重新拉起。
