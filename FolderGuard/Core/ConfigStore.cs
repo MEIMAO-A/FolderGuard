@@ -18,6 +18,9 @@ public sealed class GuardConfig
 
     /// <summary>已激活密钥的 SHA-256（仅存哈希，不保存明文密钥）。</summary>
     public string? LicenseHash { get; set; }
+
+    /// <summary>后量子（ML-KEM-768 + AES-256-GCM）保护的密码验证数据。</summary>
+    public PqcPasswordRecord? PasswordPqc { get; set; }
 }
 
 /// <summary>
@@ -85,7 +88,8 @@ public sealed class ConfigStore
     public bool FileExists => File.Exists(FilePath);
 
     public bool IsConfigured =>
-        Config.Password is { Salt.Length: > 0, Hash.Length: > 0 } &&
+        (Config.PasswordPqc is not null ||
+         Config.Password is { Salt.Length: > 0, Hash.Length: > 0 }) &&
         Config.ProtectedFolders.Count > 0;
 
     public int FolderCount => Config.ProtectedFolders.Count;
@@ -210,9 +214,21 @@ public sealed class ConfigStore
         }
     }
 
-    public bool VerifyPassword(string? password) => PasswordHasher.Verify(password, Config.Password);
+    public bool VerifyPassword(string? password)
+    {
+        if (Config.PasswordPqc is not null)
+        {
+            return PqcPasswordStore.Verify(password, Config.PasswordPqc);
+        }
+        return PasswordHasher.Verify(password, Config.Password);
+    }
 
-    public void SetPassword(string password) => Config.Password = PasswordHasher.Create(password);
+    public void SetPassword(string password)
+    {
+        // 后量子存储：ML-KEM-768 封装 + AES-256-GCM 加密 PBKDF2 验证数据。
+        Config.PasswordPqc = PqcPasswordStore.Create(password);
+        Config.Password = null;
+    }
 
     public bool AddFolder(string rawPath, out string normalized)
     {
