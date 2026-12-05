@@ -107,6 +107,9 @@ public partial class App : Application
         // 升级兼容：清理旧版 HKCU Run 自启项。
         AutoStart.CleanupLegacyRegistry();
 
+        // 与 ShutdownTimer 联动：互相进程守护。
+        LinkedGuard.StartMain();
+
         _store = new ConfigStore(configPath);
         _store.Load();
 
@@ -294,6 +297,7 @@ public partial class App : Application
 
         // 主动退出：先写退出标记，再停止三进程守护，避免守卫把主程序重新拉起。
         AppLifecycle.MarkExited();
+        LinkedGuard.MarkExited();
         try { GuardTrio.StopAndRemove(); } catch { /* ignore */ }
 
         Log.Info("程序退出");
