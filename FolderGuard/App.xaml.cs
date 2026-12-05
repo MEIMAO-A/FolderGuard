@@ -302,6 +302,13 @@ public partial class App : Application
         ExitApp();
     }
 
+    /// <summary>供更新流程调用：正常退出，由独立的更新程序完成替换并重启。</summary>
+    public void RequestExitForUpdate()
+    {
+        Log.Info("准备退出以自动更新");
+        ExitApp();
+    }
+
     private void ExitApp()
     {
         if (_exiting) return;

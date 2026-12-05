@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -118,6 +119,38 @@ internal static class UpdateManager
 
         try { if (File.Exists(DownloadPath)) File.Delete(DownloadPath); } catch { }
         return null;
+    }
+
+    /// <summary>
+    /// 启动独立的更新程序（FolderGuard.Updater.exe）：
+    /// 更新程序会等待 FolderGuard 退出，解压并覆盖安装目录，然后重新启动 FolderGuard。
+    /// </summary>
+    public static bool LaunchUpdater(string zipPath)
+    {
+        try
+        {
+            string baseDir = AppContext.BaseDirectory;
+            string source = Path.Combine(baseDir, "Updater", "FolderGuard.Updater.exe");
+            if (!File.Exists(source) || !File.Exists(zipPath)) return false;
+
+            string updaterDir = Path.Combine(AppPaths.LegacyLocalDataDir, "updater");
+            Directory.CreateDirectory(updaterDir);
+            string updater = Path.Combine(updaterDir, "FolderGuard.Updater.exe");
+            File.Copy(source, updater, overwrite: true);
+
+            Process.Start(new ProcessStartInfo(updater)
+            {
+                Arguments = $"--zip \"{zipPath}\" --target \"{baseDir}\" --restart",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = updaterDir
+            });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static string[] BuildApiCandidates()

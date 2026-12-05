@@ -350,8 +350,22 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
+            // 启动独立更新程序：它会等待本程序退出、覆盖安装目录并自动重启。
+            if (UpdateManager.LaunchUpdater(path))
+            {
+                UpdateStatusText.Text =
+                    $"新版本 {update.Version} 已下载，程序即将退出并自动更新，完成后会自动重新启动…";
+                CheckUpdateButton.Content = "正在更新";
+                await Task.Delay(1200);
+                if (Application.Current is App app)
+                {
+                    app.RequestExitForUpdate();
+                }
+                return;
+            }
+
             UpdateStatusText.Text =
-                $"已下载新版本 {update.Version}。退出程序后运行「更新 FolderGuard.cmd」完成安装。";
+                $"已下载新版本 {update.Version}。未找到独立更新程序，请运行「更新 FolderGuard.cmd」完成安装。";
             CheckUpdateButton.Content = "已下载";
         }
         catch (Exception ex)
