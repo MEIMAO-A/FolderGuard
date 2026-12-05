@@ -5,15 +5,16 @@ using System.IO;
 namespace FolderGuard.Core;
 
 /// <summary>
-/// 一键安装/卸载“极保护”：受保护配置目录 + 两个计划任务。
+/// 一键安装/卸载“极保护”：受保护配置目录 + SYSTEM 看门狗计划任务。
 /// - FolderGuard-Watchdog（SYSTEM，开机启动后常驻）：删除配置时自动从备份/副本恢复。
-/// - FolderGuard-KeepAlive（当前用户，每 5 分钟）：进程被结束时自动重启。
-/// 需要以管理员运行才能注册 SYSTEM 任务；普通用户任务可在普通权限下注册。
+/// 进程守护由三进程守卫（GuardTrio）负责；不再使用“每 5 分钟启动一次”的保活任务，
+/// 避免程序退出后仍被定时拉起、以及低权限启动导致弹窗。
 /// </summary>
 internal static class ProtectionInstaller
 {
     private const string WatchdogTask = "FolderGuard-Watchdog";
-    private const string KeepAliveTask = "FolderGuard-KeepAlive";
+    private const string LegacyKeepAliveTask = "FolderGuard-KeepAlive";
+    private const string AutoStartTask = "FolderGuard-AutoStart";
 
     public static int Install()
     {
@@ -42,19 +43,21 @@ internal static class ProtectionInstaller
             return 2;
         }
 
+        // 删除旧版的“每 5 分钟保活”任务（会导致退出后被定时拉起/低权限弹窗）。
+        DeleteTask(LegacyKeepAliveTask);
+
         int watchdogResult = RegisterWatchdog(exe);
-        int keepAliveResult = RegisterKeepAlive(exe);
         if (watchdogResult == 0)
         {
             RunTask(WatchdogTask);
         }
+
         AppLifecycle.ClearExited();
         GuardTrio.EnsureRunning();
 
-        Log.Info($"极保护安装完成：watchdog={watchdogResult}, keepAlive={keepAliveResult}");
+        Log.Info($"极保护安装完成：watchdog={watchdogResult}");
         Console.WriteLine("FolderGuard 极保护已安装。");
         Console.WriteLine($"  看门狗任务：{WatchdogTask}（结果 {watchdogResult}）");
-        Console.WriteLine($"  保活任务：{KeepAliveTask}（结果 {keepAliveResult}）");
         Console.WriteLine("  三进程互相守护已启动。");
         if (watchdogResult != 0)
         {
@@ -67,9 +70,9 @@ internal static class ProtectionInstaller
     {
         Log.Info("开始卸载极保护");
         EndTask(WatchdogTask);
-        EndTask(KeepAliveTask);
         DeleteTask(WatchdogTask);
-        DeleteTask(KeepAliveTask);
+        DeleteTask(LegacyKeepAliveTask);
+        DeleteTask(AutoStartTask);
         GuardTrio.StopAndRemove();
         ConfigProtector.Unprotect(AppPaths.ConfigDir);
         AppLifecycle.ClearExited();
@@ -78,17 +81,17 @@ internal static class ProtectionInstaller
         return 0;
     }
 
-    /// <summary>进程保护：启动时确保“保活”任务存在；管理员权限下同时确保 SYSTEM 看门狗。</summary>
-    public static void EnsureKeepAlive()
+    /// <summary>启动时（已提权）确保 SYSTEM 看门狗存在并运行，同时清理旧版保活任务。</summary>
+    public static void EnsureWatchdog()
     {
         try
         {
             string exe = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
             if (string.IsNullOrEmpty(exe)) return;
 
-            RegisterKeepAlive(exe);
-            string integrity = ProcessIntegrity.Describe();
-            if (integrity is "High" or "System")
+            DeleteTask(LegacyKeepAliveTask);
+
+            if (ProcessIntegrity.Describe() is "High" or "System")
             {
                 RegisterWatchdog(exe);
                 RunTask(WatchdogTask);
@@ -96,22 +99,15 @@ internal static class ProtectionInstaller
         }
         catch (Exception ex)
         {
-            Log.Warn($"注册进程保护任务失败：{ex.Message}");
+            Log.Warn($"确保看门狗任务失败：{ex.Message}");
         }
     }
 
     private static int RegisterWatchdog(string exe)
     {
-        // SYSTEM 看门狗：开机启动一次并常驻（程序自身死循环 + 单实例互斥），避免每 3 分钟重复启动。
+        // SYSTEM 看门狗：开机启动一次并常驻（程序自身死循环 + 单实例互斥），不会定时重复启动。
         string arguments =
             $"/Create /TN \"{WatchdogTask}\" /TR \"\\\"{exe}\\\" --watchdog\" /SC ONSTART /RU SYSTEM /F";
-        return RunSchTasks(arguments);
-    }
-
-    private static int RegisterKeepAlive(string exe)
-    {
-        string arguments =
-            $"/Create /TN \"{KeepAliveTask}\" /TR \"\\\"{exe}\\\" --autostart\" /SC MINUTE /MO 5 /F";
         return RunSchTasks(arguments);
     }
 

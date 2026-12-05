@@ -5,9 +5,14 @@ using Microsoft.Win32;
 
 namespace FolderGuard.Core;
 
-/// <summary>当前用户开机自启（HKCU Run），无需管理员权限。</summary>
+/// <summary>
+/// 开机自启：使用计划任务（ONLOGON + 最高权限）而不是 HKCU Run。
+/// 原因：程序现在通过 UAC 以管理员运行，HKCU Run 会在登录时弹 UAC；
+/// 计划任务以最高权限启动可以静默获得管理员权限，也不会出现低权限报错。
+/// </summary>
 internal static class AutoStart
 {
+    private const string TaskName = "FolderGuard-AutoStart";
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "FolderGuard";
 
@@ -15,8 +20,7 @@ internal static class AutoStart
     {
         try
         {
-            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
-            return key?.GetValue(ValueName) is string value && value.Length > 0;
+            return RunSchTasks($"/Query /TN \"{TaskName}\"") == 0;
         }
         catch
         {
@@ -24,15 +28,15 @@ internal static class AutoStart
         }
     }
 
-    /// <summary>尝试写入/删除自启项；失败（如被组策略限制）返回 false，不抛异常。</summary>
+    /// <summary>开启/关闭开机自启；失败返回 false，不抛异常。</summary>
     public static bool SetEnabled(bool enabled, string? configPath)
     {
         try
         {
-            using RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true);
             if (!enabled)
             {
-                key.DeleteValue(ValueName, throwOnMissingValue: false);
+                RunSchTasks($"/Delete /TN \"{TaskName}\" /F");
+                CleanupLegacyRegistry();
                 Log.Info("已关闭开机自启");
                 return true;
             }
@@ -44,22 +48,70 @@ internal static class AutoStart
                 return false;
             }
 
-            string command = $"\"{exe}\" --autostart";
+            string run = $"\\\"{exe}\\\" --autostart";
             if (!string.IsNullOrWhiteSpace(configPath) &&
                 !string.Equals(Path.GetFullPath(configPath), AppPaths.DefaultConfigPath,
                     StringComparison.OrdinalIgnoreCase))
             {
-                command += $" --config \"{configPath}\"";
+                run += $" --config \\\"{configPath}\\\"";
             }
 
-            key.SetValue(ValueName, command, RegistryValueKind.String);
-            Log.Info($"已开启开机自启：{command}");
-            return true;
+            string arguments =
+                $"/Create /TN \"{TaskName}\" /TR \"{run}\" /SC ONLOGON /RL HIGHEST /F";
+            int exit = RunSchTasks(arguments);
+            if (exit == 0)
+            {
+                CleanupLegacyRegistry();
+                Log.Info($"已开启开机自启（计划任务/最高权限）：{run}");
+                return true;
+            }
+
+            Log.Warn($"创建开机自启任务失败：schtasks 退出码 {exit}");
+            return false;
         }
         catch (Exception ex)
         {
-            Log.Warn($"设置开机自启失败（可能被系统策略限制）：{ex.Message}");
+            Log.Warn($"设置开机自启失败：{ex.Message}");
             return false;
+        }
+    }
+
+    /// <summary>删除旧版本写入的 HKCU Run 自启项（升级兼容）。</summary>
+    public static void CleanupLegacyRegistry()
+    {
+        try
+        {
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
+            key?.DeleteValue(ValueName, throwOnMissingValue: false);
+        }
+        catch
+        {
+            // ignore
+        }
+    }
+
+    private static int RunSchTasks(string arguments)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "schtasks.exe",
+                Arguments = arguments,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            using Process? process = Process.Start(psi);
+            if (process is null) return -1;
+            process.WaitForExit(20000);
+            return process.ExitCode;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"执行 schtasks 失败：{ex.Message}");
+            return -1;
         }
     }
 }

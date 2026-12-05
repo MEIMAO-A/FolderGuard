@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using FolderGuard.Core;
 using FolderGuard.Security;
@@ -18,6 +19,7 @@ public partial class App : Application
     private MainWindow? _mainWindow;
     private Window? _keepAliveWindow;
     private DispatcherQueue? _uiQueue;
+    private EventWaitHandle? _mainEvent;
     private bool _exiting;
     private bool _settingsPromptOpen;
     private System.Threading.Timer? _updateTimer;
@@ -48,13 +50,14 @@ public partial class App : Application
         Log.Info($"进程完整性：{ProcessIntegrity.Describe()}");
         if (lowIntegrity)
         {
-            if (setupPassword is null)
+            // 计划任务/自动启动被低权限拉起时只记日志，避免定时弹窗；手动启动才提示。
+            if (setupPassword is null && !autoStart)
             {
                 ProcessIntegrity.ShowLowIntegrityWarning();
             }
             else
             {
-                Log.Warn("低权限运行，命令行配置已取消");
+                Log.Warn("低权限运行，已取消启动/配置（不弹窗）");
             }
             Environment.Exit(3);
             return;
@@ -90,6 +93,19 @@ public partial class App : Application
         }
         _singleInstance.SecondInstanceActivated += () => _uiQueue.TryEnqueue(OpenSettings);
 
+        // 供三进程守卫判断主程序是否存活（进程退出后命名事件自动消失）。
+        try
+        {
+            _mainEvent = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\FolderGuard.Main");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"创建主程序存活事件失败：{ex.Message}");
+        }
+
+        // 升级兼容：清理旧版 HKCU Run 自启项。
+        AutoStart.CleanupLegacyRegistry();
+
         _store = new ConfigStore(configPath);
         _store.Load();
 
@@ -109,7 +125,7 @@ public partial class App : Application
 
         if (_store.IsConfigured)
         {
-            ProtectionInstaller.EnsureKeepAlive();
+            ProtectionInstaller.EnsureWatchdog();
             GuardTrio.EnsureRunning();
         }
         _keepAliveWindow = CreateKeepAliveWindow();
@@ -213,7 +229,7 @@ public partial class App : Application
         UpdateTrayStatus();
         if (_store?.IsConfigured == true)
         {
-            ProtectionInstaller.EnsureKeepAlive();
+            ProtectionInstaller.EnsureWatchdog();
             GuardTrio.EnsureRunning();
         }
         _tray?.ShowBalloon("设置已保存", "保护已更新。");
@@ -257,10 +273,11 @@ public partial class App : Application
         try { _keepAliveWindow?.Close(); } catch { /* ignore */ }
         try { _singleInstance?.Dispose(); } catch { /* ignore */ }
         try { _updateTimer?.Dispose(); } catch { /* ignore */ }
+        try { _mainEvent?.Dispose(); } catch { /* ignore */ }
 
-        // 主动退出：停止三进程守护，并写退出标记，避免保活任务/看门狗再次拉起。
-        try { GuardTrio.StopAndRemove(); } catch { /* ignore */ }
+        // 主动退出：先写退出标记，再停止三进程守护，避免守卫把主程序重新拉起。
         AppLifecycle.MarkExited();
+        try { GuardTrio.StopAndRemove(); } catch { /* ignore */ }
 
         Log.Info("程序退出");
         Environment.Exit(0);
