@@ -273,7 +273,7 @@ Install FolderGuard.cmd      从 ZIP 重新安装并启动
 - **AES-256-GCM 加密存储**：配置文件先加密再落盘；AES 密钥用 DPAPI（当前用户）保护，分别存注册表与 `config.key`；
 - **10 个随机位置冗余**：除主文件与备份外，配置密文还会写入按本机 MachineGuid 计算出的 10 个随机可读写位置（隐藏文件）；任一位置可解密即可恢复全部副本；
 - **看门狗计划任务** `FolderGuard-Watchdog`（SYSTEM，开机启动后常驻，单实例）：配置被删除后自动从备份/随机副本恢复并补齐所有位置；检测到“退出标记”后自动停止，不再定时拉起进程；
-- **进程保护（三进程互相守护）**：安装后启动三个名称不同的守卫进程 `FolderGuard.G1.exe` / `G2.exe` / `G3.exe`，三者同时运行、互相监视；任一被关闭，其余两个会自动重启它；同时它们也守护主程序 `FolderGuard.exe`，主程序被结束后会自动拉起（由独立项目 `FolderGuard.Guard` 编译出的单文件 `FolderGuard.Guard.exe` 复制而来）；
+- **进程保护（三进程互相守护）**：安装后启动三个名称不同的守卫进程 `FolderGuard.G1.exe` / `G2.exe` / `G3.exe`，三者同时运行、互相监视；任一被关闭，其余两个会自动重启它；同时它们也守护主程序 `FolderGuard.exe`，主程序被结束后会自动拉起（由独立项目 `FolderGuard.Guard` 编译出的单文件 `FolderGuard.Guard.exe` 复制而来）；守卫进程为 **GUI 子系统（WinExe）**，不会弹出黑色控制台窗口；
 
 安装：
 
