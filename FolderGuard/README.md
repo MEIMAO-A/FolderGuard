@@ -307,7 +307,7 @@ Install FolderGuard.cmd      从 ZIP 重新安装并启动
 
 - 启动后自动检查一次，之后每 6 小时检查一次；
 - 「关于 → 检查更新」可手动检查并下载新版本；
-- 更新清单为 JSON：`{ "version": "1.0.1", "url": "https://…/FolderGuard-win-x64.zip", "notes": "…" }`；默认地址在 `Core\UpdateManager.cs` 的 `ManifestUrl`，部署时替换为实际地址；
+- 更新检查直接查询 GitHub Release（`MEIMAO-A/FolderGuard` 的最新 release），自动比对版本并下载 ZIP；
 - 下载后的包位于 `%LOCALAPPDATA%\FolderGuard\updates\FolderGuard-win-x64.zip`；退出程序后双击 [更新 FolderGuard.cmd](<FolderGuard/更新 FolderGuard.cmd>) 完成安装。
 
 ---
