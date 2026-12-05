@@ -25,7 +25,8 @@ internal static class GuardTrio
             foreach (string slot in Slots)
             {
                 string exe = Path.Combine(dir, slot + ".exe");
-                if (!File.Exists(exe))
+                // 未运行时用最新模板覆盖，确保升级后不再使用旧的（控制台窗口）版本。
+                if (Process.GetProcessesByName(slot).Length == 0)
                 {
                     try { File.Copy(source, exe, overwrite: true); } catch { /* ignore */ }
                 }

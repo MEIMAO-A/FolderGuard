@@ -56,6 +56,7 @@ internal static class ProtectionInstaller
         bool launchTask = ElevationLauncher.RegisterLaunchTask(exe);
 
         AppLifecycle.ClearExited();
+        GuardTrio.StopAndRemove();
         GuardTrio.EnsureRunning();
 
         Log.Info($"极保护安装完成：watchdog={watchdogResult}, launchTask={launchTask}");
