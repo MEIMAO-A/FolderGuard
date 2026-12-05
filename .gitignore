@@ -1,0 +1,26 @@
+# Build outputs
+**/bin/
+**/obj/
+**/dist/
+**/publish/
+
+# IDE
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln.DotSettings.user
+
+# Runtime / artifacts
+*.exe
+*.dll
+*.pdb
+*.zip
+*.lnk
+*.log
+*.tmp
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store

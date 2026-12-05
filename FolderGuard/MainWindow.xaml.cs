@@ -1,0 +1,426 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using FolderGuard.Core;
+using FolderGuard.Security;
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
+using Windows.UI;
+using WinRT.Interop;
+
+namespace FolderGuard;
+
+/// <summary>设置窗口：首次设置密码 / 管理受保护文件夹、修改密码、开机自启。</summary>
+public sealed partial class MainWindow : Window
+{
+    private readonly ConfigStore _store;
+    private readonly ObservableCollection<string> _folders = new();
+    private bool _setupMode;
+    private bool _allowClose;
+    private bool _saving;
+    private bool _pickerBusy;
+    private bool _hidePending;
+    private bool _updateBusy;
+
+    public event Action? Saved;
+
+    public MainWindow(ConfigStore store)
+    {
+        _store = store;
+        InitializeComponent();
+        _folders.CollectionChanged += (_, _) => UpdateFolderUi();
+        FolderList.ItemsSource = _folders;
+
+        Title = "文件夹访问保护";
+        ConfigureChrome();
+        AppWindow.Closing += OnClosing;
+    }
+
+    private void ConfigureChrome()
+    {
+        try
+        {
+            ExtendsContentIntoTitleBar = true;
+            SetTitleBar(AppTitleBar);
+
+            // 亚克力背景：让整个窗口（含标题栏）呈现磨砂玻璃质感。
+            SystemBackdrop = new DesktopAcrylicBackdrop();
+
+            var titleBar = AppWindow.TitleBar;
+            titleBar.BackgroundColor = Colors.Transparent;
+            titleBar.ForegroundColor = Color.FromArgb(255, 242, 244, 248);
+            titleBar.InactiveBackgroundColor = Colors.Transparent;
+            titleBar.InactiveForegroundColor = Color.FromArgb(255, 156, 162, 174);
+            titleBar.ButtonBackgroundColor = Colors.Transparent;
+            titleBar.ButtonForegroundColor = Color.FromArgb(255, 242, 244, 248);
+            titleBar.ButtonHoverBackgroundColor = Color.FromArgb(28, 255, 255, 255);
+            titleBar.ButtonHoverForegroundColor = Colors.White;
+            titleBar.ButtonPressedBackgroundColor = Color.FromArgb(40, 255, 255, 255);
+            titleBar.ButtonPressedForegroundColor = Colors.White;
+            titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+            titleBar.ButtonInactiveForegroundColor = Color.FromArgb(255, 156, 162, 174);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("配置窗口标题栏失败", ex);
+        }
+
+        try
+        {
+            string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "FolderGuard.ico");
+            if (File.Exists(iconPath)) AppWindow.SetIcon(iconPath);
+        }
+        catch
+        {
+            // 图标缺失不影响功能。
+        }
+
+        ResizeAndCenter(1080, 760);
+    }
+
+    private void ResizeAndCenter(int dipWidth, int dipHeight)
+    {
+        try
+        {
+            IntPtr hwnd = WindowNative.GetWindowHandle(this);
+            double scale = Math.Max(1.0, Native.GetDpiForWindow(hwnd) / 96.0);
+            AppWindow.Resize(new SizeInt32((int)(dipWidth * scale), (int)(dipHeight * scale)));
+
+            DisplayArea? area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+            if (area is not null)
+            {
+                RectInt32 work = area.WorkArea;
+                SizeInt32 size = AppWindow.Size;
+                int x = work.X + Math.Max(0, (work.Width - size.Width) / 2);
+                int y = work.Y + Math.Max(0, (work.Height - size.Height) / 2);
+                AppWindow.Move(new PointInt32(x, y));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("设置设置窗口大小失败", ex);
+        }
+    }
+
+    public void ShowSettings(bool setupMode)
+    {
+        _setupMode = setupMode;
+        _hidePending = false;
+
+        SetupBanner.IsOpen = setupMode;
+        SetupPasswordPanel.Visibility = setupMode ? Visibility.Visible : Visibility.Collapsed;
+        ChangePasswordPanel.Visibility = setupMode ? Visibility.Collapsed : Visibility.Visible;
+        SaveButton.Content = setupMode ? "保存并启动保护" : "保存设置";
+        CancelButton.Content = setupMode ? "稍后设置" : "取消";
+        PasswordCaption.Text = setupMode
+            ? "至少 4 个字符；密码仅以加盐哈希保存在本机。"
+            : "留空表示不修改密码。";
+
+        LoadSettings();
+
+        // 首次设置先进入“访问密码”，已配置则默认显示“访问保护”。
+        NavigationViewItem target = setupMode ? PasswordNavItem : ProtectionNavItem;
+        if (!ReferenceEquals(NavView.SelectedItem, target))
+        {
+            NavView.SelectedItem = target;
+        }
+        ShowPage(setupMode ? "password" : "protection");
+
+        IntPtr hwnd = WindowNative.GetWindowHandle(this);
+        Native.ShowWindow(hwnd, Native.SW_SHOW);
+        Activate();
+        Native.ForceForeground(hwnd);
+        if (setupMode)
+        {
+            NewPasswordBox.Focus(FocusState.Programmatic);
+        }
+        ClearFooter();
+    }
+
+    private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    {
+        if (args.SelectedItemContainer is NavigationViewItem item && item.Tag is string tag)
+        {
+            ShowPage(tag);
+        }
+    }
+
+    private void ShowPage(string tag)
+    {
+        ProtectionPage.Visibility = tag == "protection" ? Visibility.Visible : Visibility.Collapsed;
+        PasswordPage.Visibility = tag == "password" ? Visibility.Visible : Visibility.Collapsed;
+        StartupPage.Visibility = tag == "startup" ? Visibility.Visible : Visibility.Collapsed;
+        AboutPage.Visibility = tag == "about" ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public void HideWindow()
+    {
+        try
+        {
+            IntPtr hwnd = WindowNative.GetWindowHandle(this);
+            Native.ShowWindow(hwnd, Native.SW_HIDE);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("隐藏设置窗口失败", ex);
+        }
+    }
+
+    public void AllowClose()
+    {
+        _allowClose = true;
+    }
+
+    private void LoadSettings()
+    {
+        _folders.Clear();
+        foreach (string folder in _store.Config.ProtectedFolders)
+        {
+            _folders.Add(folder);
+        }
+
+        try
+        {
+            AutoStartSwitch.IsOn = AutoStart.IsEnabled();
+        }
+        catch
+        {
+            AutoStartSwitch.IsOn = false;
+        }
+
+        ClearPasswordFields();
+        UpdateFolderUi();
+    }
+
+    private void ClearPasswordFields()
+    {
+        NewPasswordBox.Password = string.Empty;
+        ConfirmPasswordBox.Password = string.Empty;
+        ChangePasswordBox.Password = string.Empty;
+        ConfirmChangePasswordBox.Password = string.Empty;
+    }
+
+    private void UpdateFolderUi()
+    {
+        bool hasFolders = _folders.Count > 0;
+        EmptyFolderHint.Visibility = hasFolders ? Visibility.Collapsed : Visibility.Visible;
+        RemoveFolderButton.IsEnabled = FolderList.SelectedItem is string;
+    }
+
+    private void FolderList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        RemoveFolderButton.IsEnabled = FolderList.SelectedItem is string;
+    }
+
+    private void AddFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pickerBusy) return;
+        _pickerBusy = true;
+        AddFolderButton.IsEnabled = false;
+        try
+        {
+            // 使用原生 IFileOpenDialog，管理员权限下同样可用。
+            string? selectedPath = FolderPickerDialog.PickFolder(WindowNative.GetWindowHandle(this));
+            if (string.IsNullOrEmpty(selectedPath)) return;
+
+            if (!PathRules.TryNormalize(selectedPath, out string normalized))
+            {
+                SetFooter("无法识别所选文件夹路径。", isError: true);
+                return;
+            }
+
+            if (PathRules.IsDriveRoot(normalized))
+            {
+                SetFooter("不能保护整个磁盘，请选择具体文件夹。", isError: true);
+                return;
+            }
+
+            if (_folders.Any(x => string.Equals(x, normalized, StringComparison.OrdinalIgnoreCase)))
+            {
+                SetFooter("该文件夹已经在保护列表中。", isError: true);
+                return;
+            }
+
+            if (_folders.Any(x => PathRules.IsUnder(normalized, x)))
+            {
+                SetFooter("该文件夹已包含在已保护的文件夹中，无需重复添加。", isError: true);
+                return;
+            }
+
+            _folders.Add(normalized);
+            SetFooter("已添加：" + normalized, isError: false);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("选择文件夹失败", ex);
+            string detail = string.IsNullOrWhiteSpace(ex.Message)
+                ? $"0x{ex.HResult:X8}"
+                : ex.Message;
+            SetFooter("选择文件夹失败：" + detail, isError: true);
+        }
+        finally
+        {
+            _pickerBusy = false;
+            AddFolderButton.IsEnabled = true;
+        }
+    }
+
+    private void RemoveFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (FolderList.SelectedItem is not string selected) return;
+        _folders.Remove(selected);
+        FolderList.SelectedItem = null;
+        UpdateFolderUi();
+        SetFooter("已移除：" + selected, isError: false);
+    }
+
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updateBusy) return;
+        _updateBusy = true;
+        CheckUpdateButton.IsEnabled = false;
+        UpdateStatusText.Text = "正在检查更新…";
+        try
+        {
+            UpdateManifest? update = await UpdateManager.CheckAsync();
+            if (update is null)
+            {
+                UpdateStatusText.Text = "当前已是最新版本。";
+                return;
+            }
+
+            UpdateStatusText.Text = $"发现新版本 {update.Version}，正在下载…";
+            string? path = await UpdateManager.DownloadAsync(update);
+            if (path is null)
+            {
+                UpdateStatusText.Text = "下载更新失败，请稍后重试。";
+                return;
+            }
+
+            UpdateStatusText.Text =
+                $"已下载新版本 {update.Version}。退出程序后运行「更新 FolderGuard.cmd」完成安装。";
+            CheckUpdateButton.Content = "已下载";
+        }
+        catch (Exception ex)
+        {
+            Log.Error("检查更新失败", ex);
+            UpdateStatusText.Text = "检查更新失败，请检查网络。";
+        }
+        finally
+        {
+            _updateBusy = false;
+            CheckUpdateButton.IsEnabled = true;
+        }
+    }
+
+    private async void Save_Click(object sender, RoutedEventArgs e)
+    {
+        if (_saving) return;
+
+        string? error = null;
+        string? newPassword = null;
+
+        bool passwordChangeRequested = _setupMode ||
+            !string.IsNullOrEmpty(ChangePasswordBox.Password) ||
+            !string.IsNullOrEmpty(ConfirmChangePasswordBox.Password);
+
+        if (passwordChangeRequested)
+        {
+            string password = _setupMode ? NewPasswordBox.Password : ChangePasswordBox.Password;
+            string confirm = _setupMode ? ConfirmPasswordBox.Password : ConfirmChangePasswordBox.Password;
+
+            error = PasswordHasher.Validate(password);
+            if (error is null && !string.Equals(password, confirm, StringComparison.Ordinal))
+            {
+                error = "两次输入的密码不一致。";
+            }
+            if (error is null) newPassword = password;
+        }
+
+        if (error is null && _folders.Count == 0)
+        {
+            error = "请至少添加一个受保护的文件夹。";
+        }
+
+        if (error is not null)
+        {
+            SetFooter(error, isError: true);
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            var config = _store.Config;
+            config.ProtectedFolders = _folders.ToList();
+            if (newPassword is not null) _store.SetPassword(newPassword);
+            config.AutoStart = AutoStartSwitch.IsOn;
+
+            _store.Save();
+            bool autoStartOk = AutoStart.SetEnabled(AutoStartSwitch.IsOn, _store.FilePath);
+
+            ClearPasswordFields();
+            if (!autoStartOk && AutoStartSwitch.IsOn)
+            {
+                SetFooter("设置已保存，但开机自启写入失败（可能被系统策略限制），其余设置已生效。", isError: true);
+                return;
+            }
+
+            SetFooter("设置已保存，保护已生效。", isError: false);
+            Saved?.Invoke();
+
+            await Task.Delay(650);
+            if (!_hidePending) HideWindow();
+        }
+        catch (ConfigSaveException ex)
+        {
+            Log.Error("保存设置失败", ex);
+            SetFooter("无法写入配置文件。请通过已安装程序或快捷方式启动 FolderGuard。", isError: true);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("保存设置失败", ex);
+            SetFooter("保存失败，请查看日志文件。", isError: true);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        _hidePending = true;
+        HideWindow();
+    }
+
+    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_allowClose) return;
+        args.Cancel = true;
+        HideWindow();
+    }
+
+    private void SetFooter(string message, bool isError)
+    {
+        FooterStatus.Text = message;
+        FooterStatus.Foreground = new SolidColorBrush(isError
+            ? Color.FromArgb(255, 255, 107, 112)
+            : Color.FromArgb(255, 166, 172, 185));
+    }
+
+    private void ClearFooter()
+    {
+        FooterStatus.Text = _setupMode
+            ? "保存前保护不会生效。"
+            : "保存后立即生效。";
+        FooterStatus.Foreground = new SolidColorBrush(Color.FromArgb(255, 166, 172, 185));
+    }
+}

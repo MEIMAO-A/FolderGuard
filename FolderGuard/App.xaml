@@ -1,0 +1,150 @@
+<Application
+    x:Class="FolderGuard.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    RequestedTheme="Dark">
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+
+                <!-- 透明导航 / 亚克力卡片样式（参考 Windows 设置风格） -->
+                <ResourceDictionary>
+                    <SolidColorBrush x:Key="ApplicationPageBackgroundThemeBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewTopPaneBackground" Color="Transparent" />
+
+                    <Style x:Key="SettingsCardBorderStyle" TargetType="Border">
+                        <Setter Property="Background" Value="{ThemeResource SettingsCardBackgroundBrush}" />
+                        <Setter Property="BorderBrush" Value="{ThemeResource SettingsCardBorderBrush}" />
+                        <Setter Property="BorderThickness" Value="1" />
+                        <Setter Property="CornerRadius" Value="8" />
+                        <Setter Property="Padding" Value="16,12" />
+                    </Style>
+
+                    <Style x:Key="GroupHeaderStyle" TargetType="TextBlock">
+                        <Setter Property="FontSize" Value="12.5" />
+                        <Setter Property="FontWeight" Value="SemiBold" />
+                        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <Setter Property="Margin" Value="2,22,0,8" />
+                    </Style>
+
+                    <Style x:Key="SettingTitleStyle" TargetType="TextBlock">
+                        <Setter Property="FontSize" Value="14" />
+                        <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Style>
+
+                    <Style x:Key="SettingDescStyle" TargetType="TextBlock">
+                        <Setter Property="FontSize" Value="12" />
+                        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <Setter Property="TextWrapping" Value="Wrap" />
+                        <Setter Property="Margin" Value="0,3,0,0" />
+                    </Style>
+                </ResourceDictionary>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- 卡片亚克力材质：浅色 / 深色 / 高对比度 -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <AcrylicBrush x:Key="SettingsCardBackgroundBrush"
+                                  TintColor="#F5F5F5"
+                                  TintOpacity="0.6"
+                                  FallbackColor="#F0F0F0" />
+                    <SolidColorBrush x:Key="SettingsCardBorderBrush" Color="#20000000" />
+                </ResourceDictionary>
+
+                <ResourceDictionary x:Key="Dark">
+                    <AcrylicBrush x:Key="SettingsCardBackgroundBrush"
+                                  TintColor="#151515"
+                                  TintOpacity="0.35"
+                                  FallbackColor="#2D2D2D" />
+                    <SolidColorBrush x:Key="SettingsCardBorderBrush" Color="#35FFFFFF" />
+                </ResourceDictionary>
+
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="SettingsCardBackgroundBrush" Color="Black" />
+                    <SolidColorBrush x:Key="SettingsCardBorderBrush" Color="White" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- ============ 全局配色（遮罩 / 验证弹窗使用） ============ -->
+            <SolidColorBrush x:Key="AppBgBrush" Color="#D512151D" />
+            <SolidColorBrush x:Key="CardBrush" Color="#E61A1E28" />
+            <SolidColorBrush x:Key="CardBrushAlt" Color="#E6242935" />
+            <SolidColorBrush x:Key="SurfaceBrush" Color="#8C0E1118" />
+            <SolidColorBrush x:Key="FooterBrush" Color="#CC0C0F16" />
+            <SolidColorBrush x:Key="CardBorderBrush" Color="#1CFFFFFF" />
+            <SolidColorBrush x:Key="CardBorderStrongBrush" Color="#2BFFFFFF" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F2F4F8" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A6ACB9" />
+            <SolidColorBrush x:Key="TextFaintBrush" Color="#646B7A" />
+            <SolidColorBrush x:Key="AccentBrush" Color="#6C8CFF" />
+            <SolidColorBrush x:Key="AccentSoftBrush" Color="#226C8CFF" />
+            <SolidColorBrush x:Key="DangerBrush" Color="#FF6B70" />
+            <SolidColorBrush x:Key="OkBrush" Color="#4CC38A" />
+
+            <!-- 全屏遮罩：亚克力模糊 + 深色着色（模糊遮挡文件内容） -->
+            <SolidColorBrush x:Key="LockBackdropBrush" Color="#B80B0D14" />
+            <!-- 亚克力不可用时的回退底色 -->
+            <SolidColorBrush x:Key="OverlayBackgroundBrush" Color="#0B0D14" />
+
+            <Style x:Key="CardStyle" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource CardBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Padding" Value="22,20" />
+            </Style>
+
+            <Style x:Key="PageTitleStyle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                <Setter Property="FontSize" Value="26" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <Style x:Key="SectionTitleStyle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+
+            <Style x:Key="CaptionStyle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{StaticResource TextFaintBrush}" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="LineHeight" Value="19" />
+            </Style>
+
+            <Style x:Key="FieldLabelStyle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="Margin" Value="0,0,0,7" />
+            </Style>
+
+            <Style x:Key="MonoTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Microsoft YaHei UI" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
+            <Style x:Key="PillButtonStyle" TargetType="Button">
+                <Setter Property="Padding" Value="14,8" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="MinHeight" Value="34" />
+                <Setter Property="FontSize" Value="12.5" />
+            </Style>
+
+            <Style x:Key="DialogButtonStyle" TargetType="Button">
+                <Setter Property="MinWidth" Value="108" />
+                <Setter Property="MinHeight" Value="38" />
+                <Setter Property="CornerRadius" Value="8" />
+            </Style>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

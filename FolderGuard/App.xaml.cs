@@ -1,0 +1,369 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using FolderGuard.Core;
+using FolderGuard.Security;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+
+namespace FolderGuard;
+
+public partial class App : Application
+{
+    private SingleInstance? _singleInstance;
+    private ConfigStore? _store;
+    private GuardEngine? _engine;
+    private TrayIcon? _tray;
+    private MainWindow? _mainWindow;
+    private Window? _keepAliveWindow;
+    private DispatcherQueue? _uiQueue;
+    private bool _exiting;
+    private bool _settingsPromptOpen;
+    private System.Threading.Timer? _updateTimer;
+
+    public App()
+    {
+        InitializeComponent();
+    }
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        base.OnLaunched(args);
+        _uiQueue = DispatcherQueue.GetForCurrentThread();
+
+        UnhandledException += OnUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Log.Error("AppDomain 未处理异常", e.ExceptionObject as Exception ?? new Exception("unknown"));
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Log.Error("未观察的任务异常", e.Exception);
+            e.SetObserved();
+        };
+
+        var (configPath, setupPassword, protectFolders, autoStart) = ParseArguments(
+            Environment.GetCommandLineArgs().Skip(1).ToArray());
+
+        bool lowIntegrity = ProcessIntegrity.IsLowIntegrity;
+        Log.Info($"进程完整性：{ProcessIntegrity.Describe()}");
+        if (lowIntegrity)
+        {
+            if (setupPassword is null)
+            {
+                ProcessIntegrity.ShowLowIntegrityWarning();
+            }
+            else
+            {
+                Log.Warn("低权限运行，命令行配置已取消");
+            }
+            Environment.Exit(3);
+            return;
+        }
+
+        // 供自动化 / 管理员使用的非交互式配置入口。
+        if (setupPassword is not null)
+        {
+            RunSetupCli(configPath, setupPassword, protectFolders, autoStart);
+            return;
+        }
+
+        // 用户主动退出后，保活任务不应再自动拉起；手动启动则清除退出标记。
+        if (autoStart && AppLifecycle.IsExited)
+        {
+            Log.Info("检测到退出标记，跳过自动启动");
+            Environment.Exit(0);
+            return;
+        }
+        if (!autoStart)
+        {
+            AppLifecycle.ClearExited();
+        }
+
+        _singleInstance = new SingleInstance();
+        if (!_singleInstance.IsFirstInstance)
+        {
+            SingleInstance.SignalExistingInstance();
+            _singleInstance.Dispose();
+            _singleInstance = null;
+            Environment.Exit(0);
+            return;
+        }
+        _singleInstance.SecondInstanceActivated += () => _uiQueue.TryEnqueue(OpenSettings);
+
+        _store = new ConfigStore(configPath);
+        _store.Load();
+
+        // 默认配置目录加 ACL：允许读写、拒绝普通用户删除/改权限。
+        if (string.IsNullOrWhiteSpace(configPath))
+        {
+            ConfigProtector.ProtectDirectory(AppPaths.ConfigDir);
+            ConfigProtector.ProtectFile(AppPaths.DefaultConfigPath);
+            ConfigProtector.ProtectFile(AppPaths.DefaultBackupPath);
+        }
+
+        _tray = new TrayIcon(_uiQueue, OpenSettings, RelockNow, Quit);
+        _tray.Initialize();
+
+        _engine = new GuardEngine(_store);
+        _engine.Start();
+
+        if (_store.IsConfigured)
+        {
+            ProtectionInstaller.EnsureKeepAlive();
+            GuardTrio.EnsureRunning();
+        }
+        _keepAliveWindow = CreateKeepAliveWindow();
+
+        // 自动更新：启动 5 秒后检查一次，之后每 6 小时检查。
+        _updateTimer = new System.Threading.Timer(
+            _ => { _ = AutoCheckAsync(); },
+            null, TimeSpan.FromSeconds(5), TimeSpan.FromHours(6));
+
+        UpdateTrayStatus();
+
+        if (_store.IsConfigured)
+        {
+            Log.Info($"启动完成：{_store.FolderCount} 个受保护文件夹");
+        }
+        else
+        {
+            ShowSettingsWindow(setupMode: true);
+        }
+    }
+
+    private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        Log.Error("UI 线程未处理异常", e.Exception);
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// 创建一个隐藏的 XAML 窗口作为“保活窗口”。
+    /// WinUI 3 在最后一个 XAML 窗口关闭后可能结束消息循环，托盘程序必须保留一个窗口。
+    /// </summary>
+    private static Window? CreateKeepAliveWindow()
+    {
+        try
+        {
+            var window = new Window { Title = "FolderGuard.Hidden" };
+            window.Content = new Microsoft.UI.Xaml.Controls.Grid();
+
+            IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+            Native.MakeToolWindow(hwnd);
+            window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-32000, -32000, 1, 1));
+            window.Activate();
+            Native.ShowWindow(hwnd, Native.SW_HIDE);
+            return window;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("创建保活窗口失败", ex);
+            return null;
+        }
+    }
+
+    private async void OpenSettings()
+    {
+        if (_settingsPromptOpen) return;
+
+        if (_store?.IsConfigured == true)
+        {
+            _settingsPromptOpen = true;
+            bool ok;
+            try
+            {
+                var dialog = new PasswordDialog(
+                    "打开设置",
+                    "验证访问密码后打开设置。",
+                    password => _store.VerifyPassword(password));
+                ok = await dialog.ShowAsync();
+            }
+            finally
+            {
+                _settingsPromptOpen = false;
+            }
+            if (!ok) return;
+        }
+
+        ShowSettingsWindow(setupMode: !(_store?.IsConfigured == true));
+    }
+
+    private void ShowSettingsWindow(bool setupMode)
+    {
+        if (_store is null) return;
+        try
+        {
+            if (_mainWindow is null)
+            {
+                _mainWindow = new MainWindow(_store);
+                _mainWindow.Saved += OnSettingsSaved;
+            }
+            _mainWindow.ShowSettings(setupMode);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("打开设置窗口失败", ex);
+            _tray?.ShowBalloon("无法打开设置", "发生错误，请查看日志。", warning: true);
+        }
+    }
+
+    private void OnSettingsSaved()
+    {
+        _engine?.Refresh();
+        UpdateTrayStatus();
+        if (_store?.IsConfigured == true)
+        {
+            ProtectionInstaller.EnsureKeepAlive();
+            GuardTrio.EnsureRunning();
+        }
+        _tray?.ShowBalloon("设置已保存", "保护已更新。");
+    }
+
+    private void RelockNow()
+    {
+        if (_store is null) return;
+        if (!_store.IsConfigured)
+        {
+            ShowSettingsWindow(setupMode: true);
+            return;
+        }
+        _engine?.ForceRelock();
+        _tray?.ShowBalloon("已重新锁定", "再次打开受保护文件夹时需要重新输入密码。");
+    }
+
+    private async void Quit()
+    {
+        if (_store?.IsConfigured == true)
+        {
+            var dialog = new PasswordDialog(
+                "退出 FolderGuard",
+                "退出后保护将停止，请输入访问密码。",
+                password => _store.VerifyPassword(password));
+            bool ok = await dialog.ShowAsync();
+            if (!ok) return;
+        }
+        ExitApp();
+    }
+
+    private void ExitApp()
+    {
+        if (_exiting) return;
+        _exiting = true;
+
+        try { _engine?.Stop(); } catch (Exception ex) { Log.Error("停止保护引擎失败", ex); }
+        try { _engine?.Dispose(); } catch { /* ignore */ }
+        try { _tray?.Dispose(); } catch (Exception ex) { Log.Error("移除托盘图标失败", ex); }
+        try { _mainWindow?.AllowClose(); _mainWindow?.Close(); } catch { /* ignore */ }
+        try { _keepAliveWindow?.Close(); } catch { /* ignore */ }
+        try { _singleInstance?.Dispose(); } catch { /* ignore */ }
+        try { _updateTimer?.Dispose(); } catch { /* ignore */ }
+
+        // 主动退出：停止三进程守护，并写退出标记，避免保活任务/看门狗再次拉起。
+        try { GuardTrio.StopAndRemove(); } catch { /* ignore */ }
+        AppLifecycle.MarkExited();
+
+        Log.Info("程序退出");
+        Environment.Exit(0);
+    }
+
+    private void UpdateTrayStatus()
+    {
+        if (_tray is null || _store is null) return;
+        _tray.UpdateStatus(_store.IsConfigured
+            ? $"文件夹访问保护 · 运行中（{_store.FolderCount} 个文件夹）"
+            : "文件夹访问保护 · 尚未配置");
+    }
+
+    private async Task AutoCheckAsync()
+    {
+        try
+        {
+            UpdateManifest? update = await UpdateManager.CheckAsync();
+            if (update is null) return;
+
+            _uiQueue?.TryEnqueue(() =>
+                _tray?.ShowBalloon("发现新版本",
+                    $"{update.Version} 已可下载。可在「关于 → 检查更新」中下载。"));
+        }
+        catch
+        {
+            // 自动检查失败不影响运行。
+        }
+    }
+
+    private static void RunSetupCli(string? configPath, string password, List<string> folders, bool autoStart)
+    {
+        try
+        {
+            string? validation = PasswordHasher.Validate(password);
+            if (validation is not null)
+            {
+                Log.Warn("命令行设置失败：" + validation);
+                Environment.Exit(2);
+            }
+
+            var store = new ConfigStore(configPath);
+            store.Load();
+            store.Config.ProtectedFolders.Clear();
+            store.SetPassword(password);
+            store.Config.AutoStart = autoStart;
+
+            foreach (string folder in folders)
+            {
+                if (PathRules.TryNormalize(folder, out string normalized))
+                {
+                    store.Config.ProtectedFolders.Add(normalized);
+                }
+            }
+
+            if (store.Config.ProtectedFolders.Count == 0)
+            {
+                Log.Warn("命令行设置失败：没有有效的受保护文件夹");
+                Environment.Exit(2);
+            }
+
+            store.Save();
+            if (!AutoStart.SetEnabled(autoStart, store.FilePath) && autoStart)
+            {
+                Log.Warn("配置已保存，但开机自启设置失败");
+            }
+            Log.Info($"命令行设置完成：{store.Config.ProtectedFolders.Count} 个文件夹");
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("命令行设置失败", ex);
+            Environment.Exit(2);
+        }
+    }
+
+    private static (string? ConfigPath, string? SetupPassword, List<string> ProtectFolders, bool AutoStart)
+        ParseArguments(string[] args)
+    {
+        string? configPath = null;
+        string? setupPassword = null;
+        var folders = new List<string>();
+        bool autoStart = false;
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--config":
+                    if (i + 1 < args.Length) configPath = args[++i];
+                    break;
+                case "--setup":
+                    if (i + 1 < args.Length) setupPassword = args[++i];
+                    break;
+                case "--protect":
+                    if (i + 1 < args.Length) folders.Add(args[++i]);
+                    break;
+                case "--autostart":
+                    autoStart = true;
+                    break;
+            }
+        }
+
+        return (configPath, setupPassword, folders, autoStart);
+    }
+}
