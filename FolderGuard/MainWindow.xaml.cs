@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -38,7 +39,7 @@ public sealed partial class MainWindow : Window
         _folders.CollectionChanged += (_, _) => UpdateFolderUi();
         FolderList.ItemsSource = _folders;
 
-        Title = "文件夹访问保护";
+        Title = "MEIMAO-A FolderGuard 文件夹访问保护";
         ConfigureChrome();
         AppWindow.Closing += OnClosing;
     }
@@ -158,6 +159,51 @@ public sealed partial class MainWindow : Window
         PasswordPage.Visibility = tag == "password" ? Visibility.Visible : Visibility.Collapsed;
         StartupPage.Visibility = tag == "startup" ? Visibility.Visible : Visibility.Collapsed;
         AboutPage.Visibility = tag == "about" ? Visibility.Visible : Visibility.Collapsed;
+        NewsPage.Visibility = tag == "news" ? Visibility.Visible : Visibility.Collapsed;
+
+        if (tag == "news" && NewsList.ItemsSource is null)
+        {
+            _ = LoadNewsAsync();
+        }
+    }
+
+    private async void NewsRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        await LoadNewsAsync();
+    }
+
+    private async Task LoadNewsAsync()
+    {
+        NewsStatusText.Text = "正在加载…";
+        try
+        {
+            var list = await NewsService.GetFolderGuardNewsAsync();
+            NewsList.ItemsSource = list;
+            NewsStatusText.Text = list.Count == 0
+                ? "暂无资讯（请检查网络后刷新）"
+                : $"共 {list.Count} 条 · 仅显示 MEIMAO-A FolderGuard";
+        }
+        catch (Exception ex)
+        {
+            Log.Error("加载 FolderGuard 资讯失败", ex);
+            NewsStatusText.Text = "加载失败，请点击刷新重试。";
+        }
+    }
+
+    private void NewsItem_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is FrameworkElement fe && fe.Tag is FolderGuardNewsItem item &&
+                !string.IsNullOrWhiteSpace(item.HtmlUrl))
+            {
+                Process.Start(new ProcessStartInfo(item.HtmlUrl) { UseShellExecute = true });
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("打开资讯链接失败", ex);
+        }
     }
 
     public void HideWindow()

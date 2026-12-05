@@ -30,7 +30,7 @@ public partial class App : Application
         InitializeComponent();
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         base.OnLaunched(args);
         _uiQueue = DispatcherQueue.GetForCurrentThread();
@@ -119,6 +119,28 @@ public partial class App : Application
             ConfigProtector.ProtectDirectory(AppPaths.ConfigDir);
             ConfigProtector.ProtectFile(AppPaths.DefaultConfigPath);
             ConfigProtector.ProtectFile(AppPaths.DefaultBackupPath);
+        }
+
+        // 激活校验：未激活时要求输入激活密钥（密钥只存哈希，不开源明文）。
+        if (!LicenseManager.IsActivated(_store.Config.LicenseHash))
+        {
+            if (autoStart)
+            {
+                Log.Info("未激活，跳过自动启动");
+                AppLifecycle.MarkExited();
+                Environment.Exit(0);
+                return;
+            }
+
+            var activation = new ActivationWindow(_store);
+            bool activated = await activation.ShowAsync();
+            if (!activated || !LicenseManager.IsActivated(_store.Config.LicenseHash))
+            {
+                Log.Info("用户取消激活，程序退出");
+                Environment.Exit(0);
+                return;
+            }
+            Log.Info("激活成功");
         }
 
         _tray = new TrayIcon(_uiQueue, OpenSettings, RelockNow, Quit);
@@ -308,8 +330,8 @@ public partial class App : Application
     {
         if (_tray is null || _store is null) return;
         _tray.UpdateStatus(_store.IsConfigured
-            ? $"文件夹访问保护 · 运行中（{_store.FolderCount} 个文件夹）"
-            : "文件夹访问保护 · 尚未配置");
+            ? $"MEIMAO-A FolderGuard · 运行中（{_store.FolderCount} 个文件夹）"
+            : "MEIMAO-A FolderGuard · 尚未配置");
     }
 
     private async Task AutoCheckAsync()

@@ -109,7 +109,7 @@ internal sealed class TrayIcon : IDisposable
             uFlags = Native.NIF_MESSAGE | Native.NIF_ICON | Native.NIF_TIP | Native.NIF_SHOWTIP,
             uCallbackMessage = TrayCallbackMessage,
             hIcon = _icon,
-            szTip = "文件夹访问保护 · 正在运行",
+            szTip = "MEIMAO-A FolderGuard · 正在运行",
             szInfo = string.Empty,
             szInfoTitle = string.Empty,
             guidItem = Guid.Empty

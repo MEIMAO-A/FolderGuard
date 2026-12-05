@@ -94,7 +94,7 @@ public sealed partial class LockWindow : Window
     {
         try
         {
-            AppWindow.Title = "文件夹访问保护";
+            AppWindow.Title = "MEIMAO-A FolderGuard";
             if (AppWindow.Presenter is OverlappedPresenter presenter)
             {
                 presenter.SetBorderAndTitleBar(false, false);

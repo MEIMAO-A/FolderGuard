@@ -18,7 +18,7 @@
 
         <!-- 标题栏 -->
         <Grid x:Name="AppTitleBar" Grid.Row="0" Height="32" Background="Transparent">
-            <TextBlock Text="FolderGuard · 文件夹访问保护"
+            <TextBlock Text="MEIMAO-A FolderGuard · 文件夹访问保护"
                        FontSize="12"
                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                        VerticalAlignment="Center"
@@ -51,6 +51,12 @@
                 <NavigationViewItem x:Name="StartupNavItem" Content="启动与运行" Tag="startup">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE7B5;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+
+                <NavigationViewItem x:Name="NewsNavItem" Content="资讯" Tag="news">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE789;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
@@ -295,10 +301,10 @@
                             <TextBlock Text="应用信息" Style="{StaticResource GroupHeaderStyle}" />
                             <Border Style="{StaticResource SettingsCardBorderStyle}">
                                 <StackPanel Spacing="4">
-                                    <TextBlock Text="FolderGuard 文件夹访问保护"
+                                    <TextBlock Text="MEIMAO-A FolderGuard 文件夹访问保护"
                                                FontSize="15" FontWeight="SemiBold"
                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                    <TextBlock Text="版本 2.0.1"
+                                    <TextBlock Text="版本 2.1.0"
                                                Style="{StaticResource SettingDescStyle}" Margin="0" />
                                 </StackPanel>
                             </Border>
@@ -329,6 +335,56 @@
                                             Click="CheckUpdate_Click" />
                                 </Grid>
                             </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- 资讯（仅 FolderGuard） -->
+                    <ScrollViewer x:Name="NewsPage"
+                                  Visibility="Collapsed"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel MaxWidth="780" HorizontalAlignment="Left" Padding="0,0,4,0">
+                            <TextBlock Text="资讯"
+                                       FontSize="28" FontWeight="SemiBold"
+                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                            <TextBlock Text="MEIMAO-A FolderGuard 的最新发布动态（仅显示 FolderGuard 仓库）。"
+                                       FontSize="13"
+                                       Margin="0,6,0,0"
+                                       TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,14,0,10">
+                                <Button Content="刷新" Click="NewsRefresh_Click"
+                                        MinHeight="34" CornerRadius="8" />
+                                <TextBlock x:Name="NewsStatusText"
+                                           VerticalAlignment="Center"
+                                           FontSize="12.5"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+
+                            <ItemsControl x:Name="NewsList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource SettingsCardBorderStyle}" Margin="0,0,0,8">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="{Binding Title}"
+                                                           FontSize="15" FontWeight="SemiBold"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                                <TextBlock Text="{Binding Meta}"
+                                                           Style="{StaticResource SettingDescStyle}" Margin="0" />
+                                                <TextBlock Text="{Binding BodyExcerpt}"
+                                                           Style="{StaticResource SettingDescStyle}" Margin="0"
+                                                           TextWrapping="Wrap" />
+                                                <Button Content="查看 Release"
+                                                        Tag="{Binding}"
+                                                        HorizontalAlignment="Right"
+                                                        Click="NewsItem_Click" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>

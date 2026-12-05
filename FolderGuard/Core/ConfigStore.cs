@@ -15,6 +15,9 @@ public sealed class GuardConfig
     public PasswordRecord? Password { get; set; }
     public List<string> ProtectedFolders { get; set; } = new();
     public bool AutoStart { get; set; }
+
+    /// <summary>已激活密钥的 SHA-256（仅存哈希，不保存明文密钥）。</summary>
+    public string? LicenseHash { get; set; }
 }
 
 /// <summary>

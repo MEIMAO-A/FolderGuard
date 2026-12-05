@@ -32,9 +32,9 @@
     <Product>文件夹访问保护</Product>
     <Company>MEIMAO-A</Company>
     <Copyright>© MEIMAO-A 版权所有</Copyright>
-    <AssemblyTitle>FolderGuard 文件夹访问保护</AssemblyTitle>
-    <Description>为指定文件夹增加密码访问保护：在资源管理器中打开受保护文件夹时，WinUI 3 全屏密码窗口会完全遮盖文件内容；密码错误或取消将返回上一级。</Description>
-    <Version>2.0.1</Version>
+    <AssemblyTitle>MEIMAO-A FolderGuard 文件夹访问保护</AssemblyTitle>
+    <Description>MEIMAO-A FolderGuard：为指定文件夹增加密码访问保护：在资源管理器中打开受保护文件夹时，WinUI 3 全屏密码窗口会完全遮盖文件内容；密码错误或取消将返回上一级。</Description>
+    <Version>2.1.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
