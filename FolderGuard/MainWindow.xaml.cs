@@ -343,7 +343,30 @@ public sealed partial class MainWindow : Window
             }
 
             UpdateStatusText.Text = $"发现新版本 {update.Version}，正在下载…";
-            string? path = await UpdateManager.DownloadAsync(update);
+            UpdateProgressBar.Value = 0;
+            UpdateProgressBar.IsIndeterminate = true;
+            UpdateProgressBar.Visibility = Visibility.Visible;
+
+            var progress = new Progress<DownloadProgress>(p =>
+            {
+                if (p.Total > 0)
+                {
+                    UpdateProgressBar.IsIndeterminate = false;
+                    UpdateProgressBar.Value = p.Percent;
+                    UpdateStatusText.Text =
+                        $"正在下载 {p.Percent}% · {FormatSpeed(p.BytesPerSecond)} · " +
+                        $"{FormatBytes(p.Downloaded)} / {FormatBytes(p.Total)}";
+                }
+                else
+                {
+                    UpdateProgressBar.IsIndeterminate = true;
+                    UpdateStatusText.Text =
+                        $"正在下载 {FormatBytes(p.Downloaded)} · {FormatSpeed(p.BytesPerSecond)}";
+                }
+            });
+
+            string? path = await UpdateManager.DownloadAsync(update, progress);
+            UpdateProgressBar.Visibility = Visibility.Collapsed;
             if (path is null)
             {
                 UpdateStatusText.Text = "下载更新失败，请稍后重试。";
@@ -377,7 +400,23 @@ public sealed partial class MainWindow : Window
         {
             _updateBusy = false;
             CheckUpdateButton.IsEnabled = true;
+            UpdateProgressBar.Visibility = Visibility.Collapsed;
+            UpdateProgressBar.IsIndeterminate = false;
         }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes >= 1024L * 1024 * 1024) return $"{bytes / 1073741824.0:F2} GB";
+        if (bytes >= 1024L * 1024) return $"{bytes / 1048576.0:F1} MB";
+        return $"{bytes / 1024.0:F0} KB";
+    }
+
+    private static string FormatSpeed(double bytesPerSecond)
+    {
+        if (bytesPerSecond >= 1024 * 1024) return $"{bytesPerSecond / 1048576.0:F1} MB/s";
+        if (bytesPerSecond >= 1024) return $"{bytesPerSecond / 1024.0:F0} KB/s";
+        return $"{bytesPerSecond:F0} B/s";
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e)

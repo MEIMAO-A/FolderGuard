@@ -19,6 +19,17 @@ public sealed class UpdateManifest
     public string ReleaseUrl { get; set; } = string.Empty;
 }
 
+/// <summary>下载进度（字节数、总大小与实时速度）。</summary>
+public sealed class DownloadProgress
+{
+    public long Downloaded { get; init; }
+    public long Total { get; init; }
+    public double BytesPerSecond { get; init; }
+    public int Percent => Total > 0
+        ? (int)Math.Clamp(Downloaded * 100.0 / Total, 0, 100)
+        : 0;
+}
+
 /// <summary>
 /// 自动更新：查询 GitHub 最新 Release，下载走国内加速镜像（失败回退 GitHub 直连）。
 /// 下载便携 ZIP 到 %LOCALAPPDATA%\FolderGuard\updates\，由「更新 FolderGuard.cmd」在退出后安装。
@@ -78,7 +89,10 @@ internal static class UpdateManager
         return null;
     }
 
-    public static async Task<string?> DownloadAsync(UpdateManifest manifest, CancellationToken ct = default)
+    public static async Task<string?> DownloadAsync(
+        UpdateManifest manifest,
+        IProgress<DownloadProgress>? progress = null,
+        CancellationToken ct = default)
     {
         try
         {
@@ -101,19 +115,55 @@ internal static class UpdateManager
                     url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
                 resp.EnsureSuccessStatusCode();
 
+                long total = resp.Content.Headers.ContentLength ?? -1;
                 await using Stream src = await resp.Content.ReadAsStreamAsync(timeout.Token);
                 await using FileStream fs = File.Create(DownloadPath);
-                await src.CopyToAsync(fs, timeout.Token);
+
+                byte[] buffer = new byte[81920];
+                long read = 0;
+                long lastReportedBytes = 0;
+                long lastReportMs = 0;
+                var stopwatch = Stopwatch.StartNew();
+                int n;
+                while ((n = await src.ReadAsync(buffer, timeout.Token)) > 0)
+                {
+                    await fs.WriteAsync(buffer.AsMemory(0, n), timeout.Token);
+                    read += n;
+
+                    if (progress is not null)
+                    {
+                        long elapsedMs = stopwatch.ElapsedMilliseconds;
+                        if (read - lastReportedBytes >= 128 * 1024 || elapsedMs - lastReportMs >= 250)
+                        {
+                            lastReportedBytes = read;
+                            lastReportMs = elapsedMs;
+                            double seconds = Math.Max(0.001, stopwatch.Elapsed.TotalSeconds);
+                            progress.Report(new DownloadProgress
+                            {
+                                Downloaded = read,
+                                Total = total,
+                                BytesPerSecond = read / seconds
+                            });
+                        }
+                    }
+                }
 
                 // 防止镜像返回 HTML 错误页：ZIP 至少应有数 MB。
                 if (fs.Length > 1024 * 1024)
                 {
+                    progress?.Report(new DownloadProgress
+                    {
+                        Downloaded = read,
+                        Total = total > 0 ? total : read,
+                        BytesPerSecond = read / Math.Max(0.001, stopwatch.Elapsed.TotalSeconds)
+                    });
                     return DownloadPath;
                 }
             }
             catch
             {
                 // 尝试下一个源。
+                progress?.Report(new DownloadProgress());
             }
         }
 
