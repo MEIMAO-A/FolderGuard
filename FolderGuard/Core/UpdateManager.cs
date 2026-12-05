@@ -19,7 +19,7 @@ public sealed class UpdateManifest
 }
 
 /// <summary>
-/// 自动更新：直接查询 GitHub 仓库的最新 Release，避免依赖外部清单服务器。
+/// 自动更新：查询 GitHub 最新 Release，下载走国内加速镜像（失败回退 GitHub 直连）。
 /// 下载便携 ZIP 到 %LOCALAPPDATA%\FolderGuard\updates\，由「更新 FolderGuard.cmd」在退出后安装。
 /// </summary>
 internal static class UpdateManager
@@ -29,12 +29,20 @@ internal static class UpdateManager
     private const string ReleasesApi = $"https://api.github.com/repos/{Owner}/{Repo}/releases/latest";
     private const string ReleasesPage = $"https://github.com/{Owner}/{Repo}/releases";
 
+    /// <summary>国内 GitHub 加速镜像前缀（第三方；仅用于加速，下载后仍按 ZIP 校验）。</summary>
+    private static readonly string[] GitHubMirrors =
+    {
+        "https://ghfast.top",
+        "https://ghproxy.net",
+        "https://gh-proxy.com"
+    };
+
     private static readonly HttpClient Http = CreateHttpClient();
 
     private static HttpClient CreateHttpClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("FolderGuard/2.0");
+        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("MEIMAO-A-FolderGuard/2.1");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }
@@ -48,9 +56,93 @@ internal static class UpdateManager
 
     public static async Task<UpdateManifest?> CheckAsync(CancellationToken ct = default)
     {
+        foreach (string apiUrl in BuildApiCandidates())
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(TimeSpan.FromSeconds(12));
+                using var response = await Http.GetAsync(apiUrl, timeout.Token);
+                if (!response.IsSuccessStatusCode) continue;
+
+                string json = await response.Content.ReadAsStringAsync(timeout.Token);
+                UpdateManifest? manifest = ParseRelease(json);
+                if (manifest is not null) return manifest;
+            }
+            catch
+            {
+                // 尝试下一个源。
+            }
+        }
+        return null;
+    }
+
+    public static async Task<string?> DownloadAsync(UpdateManifest manifest, CancellationToken ct = default)
+    {
         try
         {
-            string json = await Http.GetStringAsync(ReleasesApi, ct);
+            Directory.CreateDirectory(UpdatesDir);
+        }
+        catch
+        {
+            return null;
+        }
+
+        foreach (string url in BuildDownloadCandidates(manifest.Url))
+        {
+            try
+            {
+                if (File.Exists(DownloadPath)) File.Delete(DownloadPath);
+
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(TimeSpan.FromMinutes(10));
+                using HttpResponseMessage resp = await Http.GetAsync(
+                    url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                resp.EnsureSuccessStatusCode();
+
+                await using Stream src = await resp.Content.ReadAsStreamAsync(timeout.Token);
+                await using FileStream fs = File.Create(DownloadPath);
+                await src.CopyToAsync(fs, timeout.Token);
+
+                // 防止镜像返回 HTML 错误页：ZIP 至少应有数 MB。
+                if (fs.Length > 1024 * 1024)
+                {
+                    return DownloadPath;
+                }
+            }
+            catch
+            {
+                // 尝试下一个源。
+            }
+        }
+
+        try { if (File.Exists(DownloadPath)) File.Delete(DownloadPath); } catch { }
+        return null;
+    }
+
+    private static string[] BuildApiCandidates()
+    {
+        string proxied = "https://api.allorigins.win/raw?url=" + Uri.EscapeDataString(ReleasesApi);
+        return new[] { ReleasesApi, proxied };
+    }
+
+    private static string[] BuildDownloadCandidates(string githubUrl)
+    {
+        if (string.IsNullOrWhiteSpace(githubUrl)) return Array.Empty<string>();
+
+        var list = new string[GitHubMirrors.Length + 1];
+        for (int i = 0; i < GitHubMirrors.Length; i++)
+        {
+            list[i] = GitHubMirrors[i].TrimEnd('/') + "/" + githubUrl;
+        }
+        list[list.Length - 1] = githubUrl;
+        return list;
+    }
+
+    private static UpdateManifest? ParseRelease(string json)
+    {
+        try
+        {
             ReleaseDto? release = JsonSerializer.Deserialize<ReleaseDto>(
                 json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             if (release is null || string.IsNullOrWhiteSpace(release.TagName)) return null;
@@ -71,26 +163,6 @@ internal static class UpdateManager
                 Notes = release.Body ?? string.Empty,
                 ReleaseUrl = release.HtmlUrl ?? ReleasesPage
             };
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    public static async Task<string?> DownloadAsync(UpdateManifest manifest, CancellationToken ct = default)
-    {
-        try
-        {
-            Directory.CreateDirectory(UpdatesDir);
-            using HttpResponseMessage resp = await Http.GetAsync(
-                manifest.Url, HttpCompletionOption.ResponseHeadersRead, ct);
-            resp.EnsureSuccessStatusCode();
-
-            await using Stream src = await resp.Content.ReadAsStreamAsync(ct);
-            await using FileStream fs = File.Create(DownloadPath);
-            await src.CopyToAsync(fs, ct);
-            return DownloadPath;
         }
         catch
         {
