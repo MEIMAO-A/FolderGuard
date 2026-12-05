@@ -93,6 +93,7 @@ internal static class Program
                 Process.Start(new ProcessStartInfo(exe)
                 {
                     UseShellExecute = false,
+                    CreateNoWindow = true,
                     WorkingDirectory = dir
                 });
             }
@@ -119,6 +120,7 @@ internal static class Program
             Process.Start(new ProcessStartInfo(exe)
             {
                 UseShellExecute = false,
+                CreateNoWindow = true,
                 WorkingDirectory = dir
             });
         }

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <!-- WinExe：GUI 子系统，启动时不会出现黑色控制台窗口 -->
+    <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <AssemblyName>FolderGuard.Guard</AssemblyName>
     <RootNamespace>FolderGuard.Guard</RootNamespace>

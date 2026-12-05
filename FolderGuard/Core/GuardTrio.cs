@@ -42,6 +42,7 @@ internal static class GuardTrio
                     Process.Start(new ProcessStartInfo(exe)
                     {
                         UseShellExecute = false,
+                        CreateNoWindow = true,
                         WorkingDirectory = dir
                     });
                 }
