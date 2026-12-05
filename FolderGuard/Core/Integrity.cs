@@ -90,6 +90,16 @@ internal static class ProcessIntegrity
         }
     }
 
+    /// <summary>当前进程是否已提升（High/System）。</summary>
+    public static bool IsElevated
+    {
+        get
+        {
+            int rid = GetIntegrityRid();
+            return rid >= 0x3000;
+        }
+    }
+
     public static string Describe()
     {
         int rid = GetIntegrityRid();

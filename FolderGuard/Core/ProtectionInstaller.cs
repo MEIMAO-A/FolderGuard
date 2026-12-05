@@ -52,12 +52,16 @@ internal static class ProtectionInstaller
             RunTask(WatchdogTask);
         }
 
+        // 无 UAC 以管理员运行：注册最高权限、无触发器的启动任务。
+        bool launchTask = ElevationLauncher.RegisterLaunchTask(exe);
+
         AppLifecycle.ClearExited();
         GuardTrio.EnsureRunning();
 
-        Log.Info($"极保护安装完成：watchdog={watchdogResult}");
+        Log.Info($"极保护安装完成：watchdog={watchdogResult}, launchTask={launchTask}");
         Console.WriteLine("FolderGuard 极保护已安装。");
         Console.WriteLine($"  看门狗任务：{WatchdogTask}（结果 {watchdogResult}）");
+        Console.WriteLine($"  静默提权任务：{ElevationLauncher.LaunchTask}（结果 {(launchTask ? 0 : 1)}）");
         Console.WriteLine("  三进程互相守护已启动。");
         if (watchdogResult != 0)
         {
@@ -73,6 +77,7 @@ internal static class ProtectionInstaller
         DeleteTask(WatchdogTask);
         DeleteTask(LegacyKeepAliveTask);
         DeleteTask(AutoStartTask);
+        ElevationLauncher.DeleteLaunchTask();
         GuardTrio.StopAndRemove();
         ConfigProtector.Unprotect(AppPaths.ConfigDir);
         AppLifecycle.ClearExited();
@@ -95,6 +100,7 @@ internal static class ProtectionInstaller
             {
                 RegisterWatchdog(exe);
                 RunTask(WatchdogTask);
+                ElevationLauncher.RegisterLaunchTask(exe);
             }
         }
         catch (Exception ex)

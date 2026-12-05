@@ -30,6 +30,19 @@ public static class Program
             return ProtectionInstaller.Uninstall();
         }
 
+        // 普通权限启动（双击）：通过“最高权限计划任务”静默提权，不弹 UAC。
+        if (args.Length == 0 && !ProcessIntegrity.IsElevated)
+        {
+            if (ElevationLauncher.TryStartElevatedTask())
+            {
+                return 0;
+            }
+            if (ElevationLauncher.TryRelaunchElevated())
+            {
+                return 0;
+            }
+        }
+
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
         Application.Start(p =>
