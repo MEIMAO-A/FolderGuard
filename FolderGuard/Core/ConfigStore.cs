@@ -254,6 +254,24 @@ public sealed class ConfigStore
     public string? FindProtectedRoot(string path) =>
         PathRules.FindDeepestRoot(path, Config.ProtectedFolders);
 
+    /// <summary>
+    /// 查找命中路径的受保护根目录；includeParents=true 时（检测到录屏软件）
+    /// 同时把每个受保护文件夹的上一级目录也视为受保护。
+    /// </summary>
+    public string? FindProtectedRootForPath(string path, bool includeParents)
+    {
+        string? root = FindProtectedRoot(path);
+        if (root is not null || !includeParents) return root;
+
+        foreach (string folder in Config.ProtectedFolders)
+        {
+            string? parent = PathRules.GetParent(folder);
+            if (parent is null || PathRules.IsDriveRoot(parent)) continue;
+            if (PathRules.IsUnder(path, parent)) return parent;
+        }
+        return null;
+    }
+
     public bool IsProtected(string path) => FindProtectedRoot(path) is not null;
 
     public IEnumerable<string> ExistingFolders() =>

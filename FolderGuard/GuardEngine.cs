@@ -24,6 +24,7 @@ internal sealed class GuardEngine : IDisposable
     private LockSession? _session;
     private bool _running;
     private bool _checking;
+    private volatile bool _recordingActive;
 
     public GuardEngine(ConfigStore store)
     {
@@ -79,6 +80,15 @@ internal sealed class GuardEngine : IDisposable
         RequestCheck();
     }
 
+    /// <summary>录屏软件状态变化：开启后把受保护文件夹的上一级目录也纳入保护。</summary>
+    public void SetRecordingActive(bool active)
+    {
+        if (_recordingActive == active) return;
+        _recordingActive = active;
+        Log.Info(active ? "检测到录屏软件：保护范围扩大到上级目录" : "录屏软件已停止：保护范围恢复");
+        RequestCheck();
+    }
+
     /// <summary>托盘“立即重新锁定”：清除所有窗口的临时解锁状态。</summary>
     public void ForceRelock()
     {
@@ -122,7 +132,7 @@ internal sealed class GuardEngine : IDisposable
 
         foreach (ExplorerWindowInfo window in windows)
         {
-            string? root = _store.FindProtectedRoot(window.Path);
+            string? root = _store.FindProtectedRootForPath(window.Path, _recordingActive);
             if (root is null) continue;
             if (_unlocked.ContainsKey(new UnlockKey(window.Hwnd, root))) continue;
 

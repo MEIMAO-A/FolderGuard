@@ -24,6 +24,10 @@ public partial class App : Application
     private bool _settingsPromptOpen;
     private System.Threading.Timer? _updateTimer;
     private System.Threading.Timer? _guardTimer;
+    private System.Threading.Timer? _recordingTimer;
+    private RecordingNoticeWindow? _recordingNotice;
+    private bool _recordingActive;
+    private List<string> _recordingProcesses = new();
 
     public App()
     {
@@ -148,6 +152,11 @@ public partial class App : Application
 
         _engine = new GuardEngine(_store);
         _engine.Start();
+
+        // 录屏软件检测：发现 OBS 等录制软件时扩大保护范围并显示顶部提示。
+        _recordingTimer = new System.Threading.Timer(
+            _ => CheckRecordingState(),
+            null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
 
         if (_store.IsConfigured)
         {
@@ -302,6 +311,51 @@ public partial class App : Application
         ExitApp();
     }
 
+    private void CheckRecordingState()
+    {
+        try
+        {
+            RecordingDetection detection = RecordingDetector.Detect();
+            bool changed = detection.Active != _recordingActive ||
+                           !detection.Processes.SequenceEqual(_recordingProcesses, StringComparer.OrdinalIgnoreCase);
+            if (!changed) return;
+
+            _recordingActive = detection.Active;
+            _recordingProcesses = detection.Processes.ToList();
+            _uiQueue?.TryEnqueue(() => ApplyRecordingState(detection));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"录屏软件检测失败：{ex.Message}");
+        }
+    }
+
+    private void ApplyRecordingState(RecordingDetection detection)
+    {
+        try
+        {
+            _engine?.SetRecordingActive(detection.Active);
+
+            if (detection.Active)
+            {
+                _recordingNotice ??= new RecordingNoticeWindow();
+                string names = string.Join("、", detection.Processes);
+                _recordingNotice.ShowNotice(
+                    $"录制进程：{names} · 保护已扩大到受保护文件夹的上级目录");
+                _tray?.ShowBalloon("检测到录屏软件",
+                    "保护已加强：受保护文件夹的上级目录也会被保护。");
+            }
+            else
+            {
+                _recordingNotice?.HideNotice();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("应用录屏状态失败", ex);
+        }
+    }
+
     /// <summary>供更新流程调用：正常退出，由独立的更新程序完成替换并重启。</summary>
     public void RequestExitForUpdate()
     {
@@ -316,6 +370,8 @@ public partial class App : Application
 
         try { _engine?.Stop(); } catch (Exception ex) { Log.Error("停止保护引擎失败", ex); }
         try { _engine?.Dispose(); } catch { /* ignore */ }
+        try { _recordingTimer?.Dispose(); } catch { /* ignore */ }
+        try { _recordingNotice?.HideNotice(); _recordingNotice?.Close(); } catch { /* ignore */ }
         try { _tray?.Dispose(); } catch (Exception ex) { Log.Error("移除托盘图标失败", ex); }
         try { _mainWindow?.AllowClose(); _mainWindow?.Close(); } catch { /* ignore */ }
         try { _keepAliveWindow?.Close(); } catch { /* ignore */ }
