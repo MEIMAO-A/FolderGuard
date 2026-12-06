@@ -75,17 +75,13 @@ public partial class App : Application
             return;
         }
 
-        // 用户主动退出后，保活任务不应再自动拉起；手动启动则清除退出标记。
+        // 退出标记只用于避免“退出后被后台反复拉起”。
+        // 开机自启/手动启动都应正常启动，并清除旧标记，避免出现“已开启自启但登录不启动”的问题。
         if (autoStart && AppLifecycle.IsExited)
         {
-            Log.Info("检测到退出标记，跳过自动启动");
-            Environment.Exit(0);
-            return;
+            Log.Info("自动启动：发现旧的退出标记，已清除并继续启动");
         }
-        if (!autoStart)
-        {
-            AppLifecycle.ClearExited();
-        }
+        AppLifecycle.ClearExited();
 
         _singleInstance = new SingleInstance();
         if (!_singleInstance.IsFirstInstance)
@@ -145,6 +141,22 @@ public partial class App : Application
                 return;
             }
             Log.Info("激活成功");
+        }
+
+        // 自愈：如果配置里开启了开机自启，启动时确保计划任务存在且指向当前程序。
+        if (_store.Config.AutoStart)
+        {
+            try
+            {
+                if (!AutoStart.SetEnabled(true, configPath))
+                {
+                    Log.Warn("开机自启任务修复失败");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"修复开机自启任务失败：{ex.Message}");
+            }
         }
 
         _tray = new TrayIcon(_uiQueue, OpenSettings, RelockNow, Quit);

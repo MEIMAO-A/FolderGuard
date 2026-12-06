@@ -61,6 +61,14 @@ internal static class AutoStart
             int exit = RunSchTasks(arguments);
             if (exit == 0)
             {
+                // 确保任务处于启用状态，并验证任务确实存在。
+                RunSchTasks($"/Change /TN \"{TaskName}\" /ENABLE");
+                if (RunSchTasks($"/Query /TN \"{TaskName}\"") != 0)
+                {
+                    Log.Warn("开机自启任务创建后查询失败");
+                    return false;
+                }
+
                 CleanupLegacyRegistry();
                 Log.Info($"已开启开机自启（计划任务/最高权限）：{run}");
                 return true;
