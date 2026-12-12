@@ -27,6 +27,16 @@ public sealed class GuardConfig
 
     /// <summary>后量子（ML-KEM-768 + AES-256-GCM）保护的密码验证数据。</summary>
     public PqcPasswordRecord? PasswordPqc { get; set; }
+
+    /// <summary>每个受保护文件夹可选的单独密码（键为规范化路径）。</summary>
+    public Dictionary<string, FolderPasswordRecord> FolderPasswords { get; set; } = new();
+}
+
+/// <summary>单个文件夹的独立密码验证数据；为空时回退到全局访问密码。</summary>
+public sealed class FolderPasswordRecord
+{
+    public PasswordRecord? Legacy { get; set; }
+    public PqcPasswordRecord? Pqc { get; set; }
 }
 
 /// <summary>
@@ -132,6 +142,18 @@ public sealed class ConfigStore
             enhanced.Add(path);
         }
         Config.EnhancedFolders = enhanced;
+
+        // 单独密码：键必须仍是受保护文件夹；统一规范化并忽略大小写。
+        Config.FolderPasswords ??= new Dictionary<string, FolderPasswordRecord>();
+        var folderPasswords = new Dictionary<string, FolderPasswordRecord>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in Config.FolderPasswords)
+        {
+            if (!PathRules.TryNormalize(pair.Key, out string keyPath)) continue;
+            if (!Config.ProtectedFolders.Any(x => string.Equals(x, keyPath, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            folderPasswords[keyPath] = pair.Value;
+        }
+        Config.FolderPasswords = folderPasswords;
     }
 
     private void LoadProtected()
@@ -249,6 +271,40 @@ public sealed class ConfigStore
         Config.Password = null;
     }
 
+    public bool HasFolderPassword(string path)
+    {
+        if (!PathRules.TryNormalize(path, out string p)) return false;
+        return Config.FolderPasswords.ContainsKey(p);
+    }
+
+    /// <summary>使用文件夹单独密码验证；没有单独密码时回退到全局密码。</summary>
+    public bool VerifyFolderPassword(string path, string? password)
+    {
+        if (PathRules.TryNormalize(path, out string p) &&
+            Config.FolderPasswords.TryGetValue(p, out FolderPasswordRecord? record) &&
+            record is not null)
+        {
+            if (record.Pqc is not null) return PqcPasswordStore.Verify(password, record.Pqc);
+            if (record.Legacy is not null) return PasswordHasher.Verify(password, record.Legacy);
+        }
+        return VerifyPassword(password);
+    }
+
+    public void SetFolderPassword(string path, string password)
+    {
+        if (!PathRules.TryNormalize(path, out string p)) return;
+        Config.FolderPasswords[p] = new FolderPasswordRecord
+        {
+            Pqc = PqcPasswordStore.Create(password)
+        };
+    }
+
+    public void ClearFolderPassword(string path)
+    {
+        if (!PathRules.TryNormalize(path, out string p)) return;
+        Config.FolderPasswords.Remove(p);
+    }
+
     public bool AddFolder(string rawPath, out string normalized)
     {
         normalized = string.Empty;
@@ -269,6 +325,7 @@ public sealed class ConfigStore
         Config.ProtectedFolders.RemoveAt(index);
         Config.EnhancedFolders.RemoveAll(
             x => string.Equals(x, p, StringComparison.OrdinalIgnoreCase));
+        Config.FolderPasswords.Remove(p);
         return true;
     }
 

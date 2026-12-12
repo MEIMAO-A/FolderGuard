@@ -30,6 +30,7 @@ public sealed partial class MainWindow : Window
     private bool _hidePending;
     private bool _updateBusy;
     private bool _syncingEnhanced;
+    private bool _syncingFolderPassword;
 
     public event Action? Saved;
 
@@ -37,8 +38,11 @@ public sealed partial class MainWindow : Window
     {
         _store = store;
         InitializeComponent();
-        _folders.CollectionChanged += (_, _) => UpdateFolderUi();
-        FolderList.ItemsSource = _folders;
+        _folders.CollectionChanged += (_, _) =>
+        {
+            RebuildFolderTree();
+            UpdateFolderUi();
+        };
 
         Title = "MEIMAO-A FolderGuard 文件夹访问保护";
         ConfigureChrome();
@@ -244,7 +248,9 @@ public sealed partial class MainWindow : Window
         StartMinimizedSwitch.IsOn = _store.Config.StartMinimized;
 
         ClearPasswordFields();
+        RebuildFolderTree();
         UpdateFolderUi();
+        UpdateFolderPasswordUi();
     }
 
     private void ClearPasswordFields()
@@ -259,14 +265,58 @@ public sealed partial class MainWindow : Window
     {
         bool hasFolders = _folders.Count > 0;
         EmptyFolderHint.Visibility = hasFolders ? Visibility.Collapsed : Visibility.Visible;
-        RemoveFolderButton.IsEnabled = FolderList.SelectedItem is string;
+        RemoveFolderButton.IsEnabled = GetSelectedFolderPath() is not null;
         UpdateEnhancedToggle();
     }
 
-    private void FolderList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private string? GetSelectedFolderPath() =>
+        FolderTree.SelectedNode?.Content as string;
+
+    private void RebuildFolderTree()
     {
-        RemoveFolderButton.IsEnabled = FolderList.SelectedItem is string;
+        string? previous = GetSelectedFolderPath();
+        FolderTree.RootNodes.Clear();
+
+        var nodes = new Dictionary<string, TreeViewNode>(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in _folders.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+        {
+            var node = new TreeViewNode { Content = path, IsExpanded = true };
+            nodes[path] = node;
+
+            // 找到最近的已保护父目录，作为其子节点（可展开的子文件夹保护）。
+            string? parent = null;
+            foreach (string candidate in _folders)
+            {
+                if (string.Equals(candidate, path, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!PathRules.IsUnder(path, candidate)) continue;
+                if (parent is null || candidate.Length > parent.Length) parent = candidate;
+            }
+
+            if (parent is not null && nodes.TryGetValue(parent, out TreeViewNode? parentNode))
+            {
+                parentNode.Children.Add(node);
+            }
+            else
+            {
+                FolderTree.RootNodes.Add(node);
+            }
+        }
+
+        if (previous is not null && nodes.TryGetValue(previous, out TreeViewNode? previousNode))
+        {
+            FolderTree.SelectedNode = previousNode;
+        }
+        else
+        {
+            FolderTree.SelectedNode = null;
+        }
+    }
+
+    private void FolderTree_SelectionChanged(TreeView sender, TreeViewSelectionChangedEventArgs args)
+    {
+        RemoveFolderButton.IsEnabled = GetSelectedFolderPath() is not null;
         UpdateEnhancedToggle();
+        UpdateFolderPasswordUi();
     }
 
     private void UpdateEnhancedToggle()
@@ -274,7 +324,7 @@ public sealed partial class MainWindow : Window
         _syncingEnhanced = true;
         try
         {
-            if (FolderList.SelectedItem is string path)
+            if (GetSelectedFolderPath() is string path)
             {
                 bool enhanced = _store.IsEnhanced(path);
                 EnhancedToggle.IsEnabled = true;
@@ -296,10 +346,48 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void UpdateFolderPasswordUi()
+    {
+        _syncingFolderPassword = true;
+        try
+        {
+            if (GetSelectedFolderPath() is string path)
+            {
+                bool hasPassword = _store.HasFolderPassword(path);
+                FolderPasswordSwitch.IsEnabled = true;
+                FolderPasswordSwitch.IsOn = hasPassword;
+                FolderPasswordPanel.Visibility = hasPassword ? Visibility.Visible : Visibility.Collapsed;
+                FolderPasswordBox.Password = string.Empty;
+                FolderPasswordConfirmBox.Password = string.Empty;
+            }
+            else
+            {
+                FolderPasswordSwitch.IsEnabled = false;
+                FolderPasswordSwitch.IsOn = false;
+                FolderPasswordPanel.Visibility = Visibility.Collapsed;
+            }
+        }
+        finally
+        {
+            _syncingFolderPassword = false;
+        }
+    }
+
+    private void FolderPasswordSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_syncingFolderPassword) return;
+        FolderPasswordPanel.Visibility = FolderPasswordSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        if (!FolderPasswordSwitch.IsOn)
+        {
+            FolderPasswordBox.Password = string.Empty;
+            FolderPasswordConfirmBox.Password = string.Empty;
+        }
+    }
+
     private async void EnhancedToggle_Toggled(object sender, RoutedEventArgs e)
     {
         if (_syncingEnhanced) return;
-        if (FolderList.SelectedItem is not string path) return;
+        if (GetSelectedFolderPath() is not string path) return;
 
         bool target = EnhancedToggle.IsOn;
         if (target == _store.IsEnhanced(path))
@@ -410,12 +498,7 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            if (_folders.Any(x => PathRules.IsUnder(normalized, x)))
-            {
-                SetFooter("该文件夹已包含在已保护的文件夹中，无需重复添加。", isError: true);
-                return;
-            }
-
+            // 允许添加已保护文件夹的子文件夹，用于“打开子目录时再次输入密码”。
             _folders.Add(normalized);
             SetFooter("已添加：" + normalized, isError: false);
         }
@@ -436,7 +519,7 @@ public sealed partial class MainWindow : Window
 
     private async void RemoveFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (FolderList.SelectedItem is not string selected) return;
+        if (GetSelectedFolderPath() is not string selected) return;
 
         if (_store.IsEnhanced(selected))
         {
@@ -450,8 +533,9 @@ public sealed partial class MainWindow : Window
             _store.SetEnhanced(selected, false);
         }
 
+        _store.ClearFolderPassword(selected);
         _folders.Remove(selected);
-        FolderList.SelectedItem = null;
+        FolderTree.SelectedNode = null;
         UpdateFolderUi();
         SetFooter("已移除：" + selected, isError: false);
     }
@@ -572,6 +656,36 @@ public sealed partial class MainWindow : Window
             if (error is null) newPassword = password;
         }
 
+        // 当前选中文件夹的单独密码（可选）。
+        string? selectedFolder = GetSelectedFolderPath();
+        string? folderPassword = null;
+        bool clearFolderPassword = false;
+        if (error is null && selectedFolder is not null)
+        {
+            if (FolderPasswordSwitch.IsOn)
+            {
+                string fp = FolderPasswordBox.Password;
+                string fc = FolderPasswordConfirmBox.Password;
+                if (!string.IsNullOrEmpty(fp) || !string.IsNullOrEmpty(fc))
+                {
+                    error = PasswordHasher.Validate(fp, "单独密码");
+                    if (error is null && !string.Equals(fp, fc, StringComparison.Ordinal))
+                    {
+                        error = "两次输入的单独密码不一致。";
+                    }
+                    if (error is null) folderPassword = fp;
+                }
+                else if (!_store.HasFolderPassword(selectedFolder))
+                {
+                    error = "已开启单独密码，请输入密码。";
+                }
+            }
+            else if (_store.HasFolderPassword(selectedFolder))
+            {
+                clearFolderPassword = true;
+            }
+        }
+
         if (error is null && _folders.Count == 0)
         {
             error = "请至少添加一个受保护的文件夹。";
@@ -589,6 +703,13 @@ public sealed partial class MainWindow : Window
             var config = _store.Config;
             config.ProtectedFolders = _folders.ToList();
             if (newPassword is not null) _store.SetPassword(newPassword);
+
+            if (selectedFolder is not null)
+            {
+                if (clearFolderPassword) _store.ClearFolderPassword(selectedFolder);
+                else if (folderPassword is not null) _store.SetFolderPassword(selectedFolder, folderPassword);
+            }
+
             config.AutoStart = AutoStartSwitch.IsOn;
             config.StartMinimized = StartMinimizedSwitch.IsOn;
 

@@ -182,7 +182,7 @@ internal sealed class GuardEngine : IDisposable
         bool ok = false;
         try
         {
-            ok = await VerifyOffThreadAsync(password);
+            ok = await VerifyOffThreadAsync(session.Root, password);
         }
         catch (Exception ex)
         {
@@ -324,8 +324,8 @@ internal sealed class GuardEngine : IDisposable
         return tcs.Task;
     }
 
-    /// <summary>PBKDF2 校验放在线程池执行，完成后回到 UI 线程。</summary>
-    private Task<bool> VerifyOffThreadAsync(string password)
+    /// <summary>密码校验放在线程池执行，完成后回到 UI 线程。</summary>
+    private Task<bool> VerifyOffThreadAsync(string root, string password)
     {
         var tcs = new TaskCompletionSource<bool>();
         Task.Run(() =>
@@ -333,7 +333,7 @@ internal sealed class GuardEngine : IDisposable
             bool ok;
             try
             {
-                ok = _store.VerifyPassword(password);
+                ok = _store.VerifyFolderPassword(root, password);
             }
             catch
             {

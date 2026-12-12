@@ -107,34 +107,24 @@
                             <TextBlock Text="受保护的文件夹" Style="{StaticResource GroupHeaderStyle}" />
                             <Border Style="{StaticResource SettingsCardBorderStyle}">
                                 <StackPanel Spacing="12">
-                                    <Grid Height="150">
-                                        <ListView x:Name="FolderList"
+                                    <Grid Height="190">
+                                        <TreeView x:Name="FolderTree"
                                                   Background="Transparent"
                                                   BorderThickness="0"
                                                   Padding="0"
                                                   SelectionMode="Single"
-                                                  SelectionChanged="FolderList_SelectionChanged">
-                                            <ListView.ItemTemplate>
+                                                  SelectionChanged="FolderTree_SelectionChanged">
+                                            <TreeView.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Grid Padding="4,6" ColumnSpacing="10">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="*" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <FontIcon Glyph="&#xE8B7;" FontSize="14"
-                                                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                                  VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Column="1"
-                                                                   Text="{Binding}"
-                                                                   VerticalAlignment="Center"
-                                                                   TextTrimming="CharacterEllipsis"
-                                                                   FontFamily="Cascadia Mono, Consolas, Microsoft YaHei UI"
-                                                                   FontSize="12.5"
-                                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                                    </Grid>
+                                                    <TextBlock Text="{Binding}"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               FontFamily="Cascadia Mono, Consolas, Microsoft YaHei UI"
+                                                               FontSize="12.5"
+                                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                                                 </DataTemplate>
-                                            </ListView.ItemTemplate>
-                                        </ListView>
+                                            </TreeView.ItemTemplate>
+                                        </TreeView>
 
                                         <TextBlock x:Name="EmptyFolderHint"
                                                    Text="还没有受保护的文件夹，点击下方「添加文件夹」选择。"
@@ -168,6 +158,25 @@
                                                FontSize="11"
                                                TextWrapping="Wrap"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                                    <ToggleSwitch x:Name="FolderPasswordSwitch"
+                                                  Header="为此文件夹设置单独密码"
+                                                  OffContent="使用全局密码"
+                                                  OnContent="单独密码"
+                                                  IsEnabled="False"
+                                                  Toggled="FolderPasswordSwitch_Toggled" />
+                                    <StackPanel x:Name="FolderPasswordPanel" Spacing="6" Visibility="Collapsed">
+                                        <PasswordBox x:Name="FolderPasswordBox" Height="38"
+                                                     PlaceholderText="单独密码（至少 4 个字符）"
+                                                     PasswordRevealMode="Hidden" />
+                                        <PasswordBox x:Name="FolderPasswordConfirmBox" Height="38"
+                                                     PlaceholderText="确认单独密码"
+                                                     PasswordRevealMode="Hidden" />
+                                        <TextBlock Text="留空表示保留原有单独密码；关闭开关则恢复使用全局密码。子文件夹可各自设置不同密码。"
+                                                   FontSize="11"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
 
@@ -308,7 +317,7 @@
                                     <TextBlock Text="MEIMAO-A FolderGuard 文件夹访问保护"
                                                FontSize="15" FontWeight="SemiBold"
                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                    <TextBlock Text="版本 2.6.2"
+                                    <TextBlock Text="版本 2.7.0"
                                                Style="{StaticResource SettingDescStyle}" Margin="0" />
                                 </StackPanel>
                             </Border>
