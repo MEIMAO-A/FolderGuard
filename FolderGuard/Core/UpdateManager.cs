@@ -196,9 +196,10 @@ internal static class UpdateManager
                 File.Copy(source, updater, overwrite: true);
             }
 
+            string targetDir = Path.TrimEndingDirectorySeparator(baseDir);
             Process.Start(new ProcessStartInfo(updater)
             {
-                Arguments = $"--zip \"{zipPath}\" --target \"{baseDir}\" --restart",
+                Arguments = $"--zip \"{zipPath}\" --target \"{targetDir}\" --restart",
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WorkingDirectory = updaterDir

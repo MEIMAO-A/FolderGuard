@@ -43,15 +43,22 @@ internal static class ConfigRepository
         return paths;
     }
 
-    public static void WriteAll(string json)
+    public static int WriteAll(string json)
     {
         byte[] encrypted = EncryptJson(json);
-        WriteFile(PrimaryPath, encrypted);
-        WriteFile(BackupPath, encrypted);
+        int ok = 0;
+        if (WriteFile(PrimaryPath, encrypted)) ok++;
+        if (WriteFile(BackupPath, encrypted)) ok++;
         foreach (string path in GetReplicaPaths())
         {
-            WriteFile(path, encrypted);
+            if (WriteFile(path, encrypted)) ok++;
         }
+
+        if (ok == 0)
+        {
+            throw new IOException("无法写入配置（所有位置都被拒绝）");
+        }
+        return ok;
     }
 
     /// <summary>读取最优可解密配置；返回 json 与来源路径（用于后续自愈）。</summary>
@@ -120,18 +127,30 @@ internal static class ConfigRepository
         }
     }
 
-    private static void WriteFile(string path, byte[] data)
+    private static bool WriteFile(string path, byte[] data)
     {
         try
         {
             string? dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllBytes(path, data);
+
+            // 配置文件带有“拒绝删除”ACL，File.WriteAllBytes（CREATE_ALWAYS）
+            // 会因请求 DELETE 权限而失败；改用 OpenOrCreate + 截断写入。
+            using (var stream = new FileStream(
+                       path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read))
+            {
+                stream.SetLength(0);
+                stream.Write(data, 0, data.Length);
+                stream.Flush(flushToDisk: true);
+            }
+
             try { File.SetAttributes(path, FileAttributes.Hidden); } catch { /* ignore */ }
+            return true;
         }
         catch (Exception ex)
         {
             Log.Warn($"写入配置副本失败（跳过）：{path}，{ex.Message}");
+            return false;
         }
     }
 

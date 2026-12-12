@@ -109,6 +109,7 @@ public sealed partial class ActivationWindow : Window
         {
             _store.Config.LicenseHash = hash;
             _store.Save();
+            LicenseState.Save(hash);
             Complete(true);
         }
         catch (Exception ex)

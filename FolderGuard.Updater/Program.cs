@@ -36,10 +36,10 @@ internal static class Program
             switch (args[i])
             {
                 case "--zip" when i + 1 < args.Length:
-                    zip = Path.GetFullPath(args[++i]);
+                    zip = Path.GetFullPath(CleanPath(args[++i]));
                     break;
                 case "--target" when i + 1 < args.Length:
-                    target = Path.GetFullPath(args[++i]);
+                    target = Path.GetFullPath(CleanPath(args[++i]));
                     break;
                 case "--restart":
                     restart = true;
@@ -128,6 +128,14 @@ internal static class Program
             Log("更新失败：" + ex);
             return Fail("更新失败：\r\n" + ex.Message);
         }
+    }
+
+    private static string CleanPath(string raw)
+    {
+        string path = (raw ?? string.Empty).Trim().Trim('"');
+        // 命令行中路径结尾的反斜杠会转义引号，务必去掉；盘符根目录保留。
+        if (path.Length > 3) path = path.TrimEnd('\\', '/');
+        return path;
     }
 
     /// <summary>从更新包中取出最新更新程序并以相同参数重新启动自己。</summary>

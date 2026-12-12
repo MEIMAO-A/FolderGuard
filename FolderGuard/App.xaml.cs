@@ -121,6 +121,30 @@ public partial class App : Application
             ConfigProtector.ProtectFile(AppPaths.DefaultBackupPath);
         }
 
+        // 激活状态缓存兜底：配置副本可能因 ACL/升级/回写失败丢失 LicenseHash，
+        // 此时从本地缓存恢复，避免每次启动都重新输入激活密钥。
+        if (!LicenseManager.IsActivated(_store.Config.LicenseHash))
+        {
+            string? cached = LicenseState.Load();
+            if (LicenseManager.IsActivated(cached))
+            {
+                _store.Config.LicenseHash = cached;
+                Log.Info("从本地激活缓存恢复激活状态");
+                try
+                {
+                    _store.Save();
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"激活缓存回写配置失败：{ex.Message}");
+                }
+            }
+        }
+        else
+        {
+            LicenseState.Save(_store.Config.LicenseHash!);
+        }
+
         // 激活校验：未激活时要求输入激活密钥（密钥只存哈希，不开源明文）。
         if (!LicenseManager.IsActivated(_store.Config.LicenseHash))
         {
