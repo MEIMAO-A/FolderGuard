@@ -19,6 +19,9 @@ public sealed class GuardConfig
     /// <summary>启用“增强保护（EFS + ACL）”的文件夹（ProtectedFolders 的子集）。</summary>
     public List<string> EnhancedFolders { get; set; } = new();
 
+    /// <summary>启动后最小化到托盘（开机启动时不弹出设置窗口）。</summary>
+    public bool StartMinimized { get; set; } = true;
+
     /// <summary>已激活密钥的 SHA-256（仅存哈希，不保存明文密钥）。</summary>
     public string? LicenseHash { get; set; }
 

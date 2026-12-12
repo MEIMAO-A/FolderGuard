@@ -247,6 +247,12 @@ public partial class App : Application
         if (_store.IsConfigured)
         {
             Log.Info($"启动完成：{_store.FolderCount} 个受保护文件夹");
+
+            // 启动后最小化（默认开启）：不弹出设置窗口；开机自启时无论如何都不弹窗。
+            if (!_store.Config.StartMinimized && !autoStart)
+            {
+                ShowSettingsWindow(setupMode: false);
+            }
         }
         else
         {

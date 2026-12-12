@@ -274,6 +274,23 @@
                                 </Grid>
                             </Border>
 
+                            <Border Style="{StaticResource SettingsCardBorderStyle}">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="启动后最小化" Style="{StaticResource SettingTitleStyle}" />
+                                        <TextBlock Text="启动时不弹出设置窗口，只在系统托盘运行；开机自启时始终不会弹出界面。"
+                                                   Style="{StaticResource SettingDescStyle}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="StartMinimizedSwitch" Grid.Column="1"
+                                                  VerticalAlignment="Center"
+                                                  OnContent="已开启" OffContent="已关闭" />
+                                </Grid>
+                            </Border>
+
                             <TextBlock Text="运行方式" Style="{StaticResource GroupHeaderStyle}" />
                             <Border Style="{StaticResource SettingsCardBorderStyle}">
                                 <Grid ColumnSpacing="16">
@@ -316,7 +333,7 @@
                                     <TextBlock Text="MEIMAO-A FolderGuard 文件夹访问保护"
                                                FontSize="15" FontWeight="SemiBold"
                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                    <TextBlock Text="版本 2.5.2"
+                                    <TextBlock Text="版本 2.5.3"
                                                Style="{StaticResource SettingDescStyle}" Margin="0" />
                                 </StackPanel>
                             </Border>

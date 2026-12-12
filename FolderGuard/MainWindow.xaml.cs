@@ -242,6 +242,8 @@ public sealed partial class MainWindow : Window
             AutoStartSwitch.IsOn = false;
         }
 
+        StartMinimizedSwitch.IsOn = _store.Config.StartMinimized;
+
         ClearPasswordFields();
         UpdateFolderUi();
     }
@@ -589,6 +591,7 @@ public sealed partial class MainWindow : Window
             config.ProtectedFolders = _folders.ToList();
             if (newPassword is not null) _store.SetPassword(newPassword);
             config.AutoStart = AutoStartSwitch.IsOn;
+            config.StartMinimized = StartMinimizedSwitch.IsOn;
 
             _store.Save();
             bool autoStartOk = AutoStart.SetEnabled(AutoStartSwitch.IsOn, _store.FilePath);
