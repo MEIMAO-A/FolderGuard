@@ -277,9 +277,11 @@ public sealed class ConfigStore
         return Config.FolderPasswords.ContainsKey(p);
     }
 
-    /// <summary>使用文件夹单独密码验证；没有单独密码时回退到全局密码。</summary>
+    /// <summary>使用文件夹单独密码验证；没有单独密码时回退到全局密码。Lite 版忽略单独密码。</summary>
     public bool VerifyFolderPassword(string path, string? password)
     {
+        if (AppMode.IsLite) return VerifyPassword(password);
+
         if (PathRules.TryNormalize(path, out string p) &&
             Config.FolderPasswords.TryGetValue(p, out FolderPasswordRecord? record) &&
             record is not null)

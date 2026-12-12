@@ -45,6 +45,12 @@ public sealed partial class MainWindow : Window
         };
 
         Title = "MEIMAO-A FolderGuard 文件夹访问保护";
+        if (AppMode.IsLite)
+        {
+            // Lite 版不提供子文件夹分级保护与单独密码。
+            FolderPasswordSwitch.Visibility = Visibility.Collapsed;
+            FolderPasswordPanel.Visibility = Visibility.Collapsed;
+        }
         ConfigureChrome();
         AppWindow.Closing += OnClosing;
     }
@@ -277,6 +283,21 @@ public sealed partial class MainWindow : Window
         string? previous = GetSelectedFolderPath();
         FolderTree.RootNodes.Clear();
 
+        if (AppMode.IsLite)
+        {
+            // Lite 版：扁平列表，不展示子文件夹层级。
+            foreach (string path in _folders.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+            {
+                var node = new TreeViewNode { Content = path };
+                FolderTree.RootNodes.Add(node);
+                if (string.Equals(previous, path, StringComparison.OrdinalIgnoreCase))
+                {
+                    FolderTree.SelectedNode = node;
+                }
+            }
+            return;
+        }
+
         var nodes = new Dictionary<string, TreeViewNode>(StringComparer.OrdinalIgnoreCase);
         foreach (string path in _folders.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
         {
@@ -348,6 +369,13 @@ public sealed partial class MainWindow : Window
 
     private void UpdateFolderPasswordUi()
     {
+        if (AppMode.IsLite)
+        {
+            FolderPasswordSwitch.Visibility = Visibility.Collapsed;
+            FolderPasswordPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
         _syncingFolderPassword = true;
         try
         {
@@ -495,6 +523,12 @@ public sealed partial class MainWindow : Window
             if (_folders.Any(x => string.Equals(x, normalized, StringComparison.OrdinalIgnoreCase)))
             {
                 SetFooter("该文件夹已经在保护列表中。", isError: true);
+                return;
+            }
+
+            if (AppMode.IsLite && _folders.Any(x => PathRules.IsUnder(normalized, x)))
+            {
+                SetFooter("Lite 版不支持子文件夹分级保护，请选择不在已保护文件夹内的目录。", isError: true);
                 return;
             }
 
@@ -656,11 +690,11 @@ public sealed partial class MainWindow : Window
             if (error is null) newPassword = password;
         }
 
-        // 当前选中文件夹的单独密码（可选）。
+        // 当前选中文件夹的单独密码（可选；Lite 版不支持）。
         string? selectedFolder = GetSelectedFolderPath();
         string? folderPassword = null;
         bool clearFolderPassword = false;
-        if (error is null && selectedFolder is not null)
+        if (error is null && !AppMode.IsLite && selectedFolder is not null)
         {
             if (FolderPasswordSwitch.IsOn)
             {
@@ -704,7 +738,7 @@ public sealed partial class MainWindow : Window
             config.ProtectedFolders = _folders.ToList();
             if (newPassword is not null) _store.SetPassword(newPassword);
 
-            if (selectedFolder is not null)
+            if (selectedFolder is not null && !AppMode.IsLite)
             {
                 if (clearFolderPassword) _store.ClearFolderPassword(selectedFolder);
                 else if (folderPassword is not null) _store.SetFolderPassword(selectedFolder, folderPassword);
