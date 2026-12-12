@@ -28,6 +28,7 @@ internal static class Program
         string? target = null;
         bool restart = true;
         bool skipWait = false;
+        bool skipSelfUpdate = false;
         int waitSeconds = 90;
 
         for (int i = 0; i < args.Length; i++)
@@ -54,6 +55,9 @@ internal static class Program
                     waitSeconds = seconds;
                     i++;
                     break;
+                case "--skip-self-update":
+                    skipSelfUpdate = true;
+                    break;
             }
         }
 
@@ -69,6 +73,14 @@ internal static class Program
             }
 
             Log($"开始更新：zip={zip} target={target} restart={restart}");
+
+            // 先替换为更新包内的最新更新程序，再由最新程序执行实际更新。
+            if (!skipSelfUpdate &&
+                TryRelaunchWithPackagedUpdater(zip, target, restart, waitSeconds, skipWait))
+            {
+                Log("已切换到更新包内的最新更新程序");
+                return 0;
+            }
 
             if (!skipWait && !WaitForProcessesExit(TimeSpan.FromSeconds(waitSeconds)))
             {
@@ -115,6 +127,76 @@ internal static class Program
         {
             Log("更新失败：" + ex);
             return Fail("更新失败：\r\n" + ex.Message);
+        }
+    }
+
+    /// <summary>从更新包中取出最新更新程序并以相同参数重新启动自己。</summary>
+    private static bool TryRelaunchWithPackagedUpdater(
+        string zip, string target, bool restart, int waitSeconds, bool skipWait)
+    {
+        try
+        {
+            using ZipArchive archive = ZipFile.OpenRead(zip);
+            ZipArchiveEntry? entry = archive.Entries.FirstOrDefault(e =>
+            {
+                string name = e.FullName.Replace('\\', '/');
+                return name.EndsWith("Updater/FolderGuard.Updater.exe", StringComparison.OrdinalIgnoreCase);
+            });
+            if (entry is null) return false;
+
+            string current = Environment.ProcessPath ?? string.Empty;
+            if (string.IsNullOrEmpty(current)) return false;
+
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "FolderGuard", "updater");
+            Directory.CreateDirectory(dir);
+
+            string candidate = Path.Combine(dir,
+                $"FolderGuard.Updater.{DateTime.Now:HHmmss}.exe");
+            entry.ExtractToFile(candidate, overwrite: true);
+
+            if (!IsNewerVersion(candidate, current))
+            {
+                try { File.Delete(candidate); } catch { /* ignore */ }
+                return false;
+            }
+
+            string arguments =
+                $"--zip \"{zip}\" --target \"{target}\" " +
+                (restart ? "--restart" : "--no-restart") +
+                $" --wait {waitSeconds}" +
+                (skipWait ? " --no-wait" : string.Empty) +
+                " --skip-self-update";
+
+            Process.Start(new ProcessStartInfo(candidate)
+            {
+                Arguments = arguments,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = dir
+            });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsNewerVersion(string candidate, string current)
+    {
+        try
+        {
+            string? a = FileVersionInfo.GetVersionInfo(candidate).FileVersion;
+            string? b = FileVersionInfo.GetVersionInfo(current).FileVersion;
+            return Version.TryParse(a, out Version? va) &&
+                   Version.TryParse(b, out Version? vb) &&
+                   va > vb;
+        }
+        catch
+        {
+            return false;
         }
     }
 

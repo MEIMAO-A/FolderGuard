@@ -324,7 +324,9 @@ Install FolderGuard.cmd      从 ZIP 重新安装并启动
 
 - 启动后自动检查一次，之后每 6 小时检查一次；
 - 「关于 → 检查更新」可手动检查并下载新版本（优先国内镜像，失败回退 GitHub）；
-- 内置**独立更新程序** `FolderGuard.Updater.exe`：下载完成后程序会退出，更新程序等待进程退出、解压并覆盖安装目录，然后自动重新启动 FolderGuard；
+- 内置**独立更新程序** `FolderGuard.Updater.exe`（随 ZIP 一起打包在 `Updater\FolderGuard.Updater.exe`）：
+  - 更新前先从新版本 ZIP 中提取**最新版更新程序**并替换运行，再由它执行更新；
+  - 更新程序等待 FolderGuard 退出、解压并覆盖安装目录，然后自动重新启动 FolderGuard；
 - 更新程序也可手动运行：`FolderGuard.Updater.exe --zip <zip> --target <安装目录> [--restart|--no-restart]`；
 - 下载的包位于 `%LOCALAPPDATA%\FolderGuard\updates\FolderGuard-win-x64.zip`；如更新程序缺失，可双击 [更新 FolderGuard.cmd](<FolderGuard/更新 FolderGuard.cmd>) 手动安装。
 

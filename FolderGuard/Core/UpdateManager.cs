@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
@@ -172,21 +173,28 @@ internal static class UpdateManager
     }
 
     /// <summary>
-    /// 启动独立的更新程序（FolderGuard.Updater.exe）：
-    /// 更新程序会等待 FolderGuard 退出，解压并覆盖安装目录，然后重新启动 FolderGuard。
+    /// 启动独立的更新程序：先从更新包中取出**最新版** FolderGuard.Updater.exe 再运行，
+    /// 确保更新逻辑本身也升级，然后用它等待 FolderGuard 退出、覆盖安装目录并重启。
     /// </summary>
     public static bool LaunchUpdater(string zipPath)
     {
         try
         {
-            string baseDir = AppContext.BaseDirectory;
-            string source = Path.Combine(baseDir, "Updater", "FolderGuard.Updater.exe");
-            if (!File.Exists(source) || !File.Exists(zipPath)) return false;
+            if (!File.Exists(zipPath)) return false;
 
+            string baseDir = AppContext.BaseDirectory;
             string updaterDir = Path.Combine(AppPaths.LegacyLocalDataDir, "updater");
             Directory.CreateDirectory(updaterDir);
             string updater = Path.Combine(updaterDir, "FolderGuard.Updater.exe");
-            File.Copy(source, updater, overwrite: true);
+
+            // 优先从新版本 ZIP 中提取最新更新程序；失败再回退到当前安装目录中的更新程序。
+            bool extracted = TryExtractPackagedUpdater(zipPath, updater);
+            if (!extracted)
+            {
+                string source = Path.Combine(baseDir, "Updater", "FolderGuard.Updater.exe");
+                if (!File.Exists(source)) return false;
+                File.Copy(source, updater, overwrite: true);
+            }
 
             Process.Start(new ProcessStartInfo(updater)
             {
@@ -195,6 +203,30 @@ internal static class UpdateManager
                 CreateNoWindow = true,
                 WorkingDirectory = updaterDir
             });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>从新版本 ZIP 中提取 Updater\FolderGuard.Updater.exe。</summary>
+    private static bool TryExtractPackagedUpdater(string zipPath, string destination)
+    {
+        try
+        {
+            using ZipArchive archive = ZipFile.OpenRead(zipPath);
+            ZipArchiveEntry? entry = archive.Entries.FirstOrDefault(e =>
+            {
+                string name = e.FullName.Replace('\\', '/');
+                return name.EndsWith("Updater/FolderGuard.Updater.exe", StringComparison.OrdinalIgnoreCase);
+            });
+            if (entry is null) return false;
+
+            string? dir = Path.GetDirectoryName(destination);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            entry.ExtractToFile(destination, overwrite: true);
             return true;
         }
         catch
