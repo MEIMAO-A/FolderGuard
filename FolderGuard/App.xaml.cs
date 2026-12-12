@@ -104,9 +104,6 @@ public partial class App : Application
             Log.Warn($"创建主程序存活事件失败：{ex.Message}");
         }
 
-        // 升级兼容：清理旧版 HKCU Run 自启项。
-        AutoStart.CleanupLegacyRegistry();
-
         // 与 ShutdownTimer 联动：互相进程守护。
         LinkedGuard.StartMain();
 

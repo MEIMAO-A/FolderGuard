@@ -30,8 +30,9 @@ public static class Program
             return ProtectionInstaller.Uninstall();
         }
 
-        // 普通权限启动（双击）：通过“最高权限计划任务”静默提权，不弹 UAC。
-        if (args.Length == 0 && !ProcessIntegrity.IsElevated)
+        // 普通权限启动（双击/开机 Run 项）：通过“最高权限计划任务”静默提权，不弹 UAC。
+        if (!ProcessIntegrity.IsElevated &&
+            (args.Length == 0 || args.Any(a => a == "--autostart")))
         {
             if (ElevationLauncher.TryStartElevatedTask())
             {
