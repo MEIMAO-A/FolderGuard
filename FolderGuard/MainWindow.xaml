@@ -42,15 +42,9 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 
-                <NavigationViewItem x:Name="PasswordNavItem" Content="访问密码" Tag="password">
+                <NavigationViewItem x:Name="SettingsNavItem" Content="设置" Tag="settings">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE72E;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-
-                <NavigationViewItem x:Name="StartupNavItem" Content="启动与运行" Tag="startup">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE7B5;" />
+                        <FontIcon Glyph="&#xE713;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 
@@ -180,139 +174,120 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- 访问密码 -->
-                    <ScrollViewer x:Name="PasswordPage"
-                                  Visibility="Collapsed"
-                                  VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel MaxWidth="780" HorizontalAlignment="Left" Padding="0,0,4,0">
+                    <!-- 设置（访问密码 + 启动与运行） -->
+        <ScrollViewer x:Name="SettingsPage"
+                      Visibility="Collapsed"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel MaxWidth="780" HorizontalAlignment="Left" Padding="0,0,4,0">
+                <TextBlock Text="设置"
+                           FontSize="28" FontWeight="SemiBold"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                <TextBlock Text="访问密码、开机启动与运行方式。"
+                           FontSize="13"
+                           Margin="0,6,0,0"
+                           TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                <TextBlock Text="访问密码" Style="{StaticResource GroupHeaderStyle}" />
+                <Border Style="{StaticResource SettingsCardBorderStyle}">
+                    <StackPanel>
+                        <TextBlock x:Name="PasswordCaption"
+                                   Style="{StaticResource SettingDescStyle}"
+                                   Margin="0" />
+
+                        <!-- 首次设置 -->
+                        <StackPanel x:Name="SetupPasswordPanel" Spacing="6" Margin="0,14,0,0">
                             <TextBlock Text="访问密码"
-                                       FontSize="28" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                            <TextBlock Text="设置或修改访问受保护文件夹所需的密码。"
-                                       FontSize="13"
-                                       Margin="0,6,0,0"
-                                       TextWrapping="Wrap"
+                                       FontSize="12.5"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                            <TextBlock Text="密码" Style="{StaticResource GroupHeaderStyle}" />
-                            <Border Style="{StaticResource SettingsCardBorderStyle}">
-                                <StackPanel>
-                                    <TextBlock x:Name="PasswordCaption"
-                                               Style="{StaticResource SettingDescStyle}"
-                                               Margin="0" />
-
-                                    <!-- 首次设置 -->
-                                    <StackPanel x:Name="SetupPasswordPanel" Spacing="6" Margin="0,14,0,0">
-                                        <TextBlock Text="访问密码"
-                                                   FontSize="12.5"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <PasswordBox x:Name="NewPasswordBox" Height="40"
-                                                     PlaceholderText="输入访问密码"
-                                                     PasswordRevealMode="Hidden" />
-                                        <TextBlock Text="确认密码"
-                                                   FontSize="12.5"
-                                                   Margin="0,6,0,0"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <PasswordBox x:Name="ConfirmPasswordBox" Height="40"
-                                                     PlaceholderText="再次输入访问密码"
-                                                     PasswordRevealMode="Hidden" />
-                                    </StackPanel>
-
-                                    <!-- 已配置：修改密码 -->
-                                    <StackPanel x:Name="ChangePasswordPanel" Spacing="6" Margin="0,14,0,0">
-                                        <TextBlock Text="新密码"
-                                                   FontSize="12.5"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <PasswordBox x:Name="ChangePasswordBox" Height="40"
-                                                     PlaceholderText="新密码"
-                                                     PasswordRevealMode="Hidden" />
-                                        <TextBlock Text="确认新密码"
-                                                   FontSize="12.5"
-                                                   Margin="0,6,0,0"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <PasswordBox x:Name="ConfirmChangePasswordBox" Height="40"
-                                                     PlaceholderText="确认新密码"
-                                                     PasswordRevealMode="Hidden" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-
-                        </StackPanel>
-                    </ScrollViewer>
-
-                    <!-- 启动与运行 -->
-                    <ScrollViewer x:Name="StartupPage"
-                                  Visibility="Collapsed"
-                                  VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel MaxWidth="780" HorizontalAlignment="Left" Padding="0,0,4,0">
-                            <TextBlock Text="启动与运行"
-                                       FontSize="28" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                            <TextBlock Text="控制程序如何随 Windows 启动，以及关闭设置后的运行方式。"
-                                       FontSize="13"
+                            <PasswordBox x:Name="NewPasswordBox" Height="40"
+                                         PlaceholderText="输入访问密码"
+                                         PasswordRevealMode="Hidden" />
+                            <TextBlock Text="确认密码"
+                                       FontSize="12.5"
                                        Margin="0,6,0,0"
-                                       TextWrapping="Wrap"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                            <TextBlock Text="启动" Style="{StaticResource GroupHeaderStyle}" />
-                            <Border Style="{StaticResource SettingsCardBorderStyle}">
-                                <Grid ColumnSpacing="16">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="开机自动启动" Style="{StaticResource SettingTitleStyle}" />
-                                        <TextBlock Text="登录 Windows 后在系统托盘自动运行保护，无需手动打开。"
-                                                   Style="{StaticResource SettingDescStyle}" />
-                                    </StackPanel>
-                                    <ToggleSwitch x:Name="AutoStartSwitch" Grid.Column="1"
-                                                  VerticalAlignment="Center"
-                                                  OnContent="已开启" OffContent="已关闭" />
-                                </Grid>
-                            </Border>
-
-                            <Border Style="{StaticResource SettingsCardBorderStyle}">
-                                <Grid ColumnSpacing="16">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="启动后最小化" Style="{StaticResource SettingTitleStyle}" />
-                                        <TextBlock Text="启动时不弹出设置窗口，只在系统托盘运行；开机自启时始终不会弹出界面。"
-                                                   Style="{StaticResource SettingDescStyle}" />
-                                    </StackPanel>
-                                    <ToggleSwitch x:Name="StartMinimizedSwitch" Grid.Column="1"
-                                                  VerticalAlignment="Center"
-                                                  OnContent="已开启" OffContent="已关闭" />
-                                </Grid>
-                            </Border>
-
-                            <TextBlock Text="运行方式" Style="{StaticResource GroupHeaderStyle}" />
-                            <Border Style="{StaticResource SettingsCardBorderStyle}">
-                                <Grid ColumnSpacing="16">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="托盘运行" Style="{StaticResource SettingTitleStyle}" />
-                                        <TextBlock Text="关闭设置窗口后，保护继续在系统托盘运行。"
-                                                   Style="{StaticResource SettingDescStyle}" />
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="1" Text="已启用"
-                                               FontSize="12.5"
-                                               Foreground="{StaticResource OkBrush}"
-                                               VerticalAlignment="Center" />
-                                </Grid>
-                            </Border>
+                            <PasswordBox x:Name="ConfirmPasswordBox" Height="40"
+                                         PlaceholderText="再次输入访问密码"
+                                         PasswordRevealMode="Hidden" />
                         </StackPanel>
-                    </ScrollViewer>
 
-                    <!-- 关于 -->
+                        <!-- 已配置：修改密码 -->
+                        <StackPanel x:Name="ChangePasswordPanel" Spacing="6" Margin="0,14,0,0">
+                            <TextBlock Text="新密码"
+                                       FontSize="12.5"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <PasswordBox x:Name="ChangePasswordBox" Height="40"
+                                         PlaceholderText="新密码"
+                                         PasswordRevealMode="Hidden" />
+                            <TextBlock Text="确认新密码"
+                                       FontSize="12.5"
+                                       Margin="0,6,0,0"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <PasswordBox x:Name="ConfirmChangePasswordBox" Height="40"
+                                         PlaceholderText="确认新密码"
+                                         PasswordRevealMode="Hidden" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="启动与运行" Style="{StaticResource GroupHeaderStyle}" />
+                <Border Style="{StaticResource SettingsCardBorderStyle}">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="开机自动启动" Style="{StaticResource SettingTitleStyle}" />
+                            <TextBlock Text="登录 Windows 后在系统托盘自动运行保护，无需手动打开。"
+                                       Style="{StaticResource SettingDescStyle}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="AutoStartSwitch" Grid.Column="1"
+                                      VerticalAlignment="Center"
+                                      OnContent="已开启" OffContent="已关闭" />
+                    </Grid>
+                </Border>
+
+                <Border Style="{StaticResource SettingsCardBorderStyle}">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="启动后最小化" Style="{StaticResource SettingTitleStyle}" />
+                            <TextBlock Text="启动时不弹出设置窗口，只在系统托盘运行；开机自启时始终不会弹出界面。"
+                                       Style="{StaticResource SettingDescStyle}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="StartMinimizedSwitch" Grid.Column="1"
+                                      VerticalAlignment="Center"
+                                      OnContent="已开启" OffContent="已关闭" />
+                    </Grid>
+                </Border>
+
+                <TextBlock Text="运行方式" Style="{StaticResource GroupHeaderStyle}" />
+                <Border Style="{StaticResource SettingsCardBorderStyle}">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="托盘运行" Style="{StaticResource SettingTitleStyle}" />
+                            <TextBlock Text="关闭设置窗口后，保护继续在系统托盘运行。"
+                                       Style="{StaticResource SettingDescStyle}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="已启用"
+                                   FontSize="12.5"
+                                   Foreground="{StaticResource OkBrush}"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        <!-- 关于 -->
                     <ScrollViewer x:Name="AboutPage"
                                   Visibility="Collapsed"
                                   VerticalScrollBarVisibility="Auto"
@@ -333,7 +308,7 @@
                                     <TextBlock Text="MEIMAO-A FolderGuard 文件夹访问保护"
                                                FontSize="15" FontWeight="SemiBold"
                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                    <TextBlock Text="版本 2.5.3"
+                                    <TextBlock Text="版本 2.6.0"
                                                Style="{StaticResource SettingDescStyle}" Margin="0" />
                                 </StackPanel>
                             </Border>

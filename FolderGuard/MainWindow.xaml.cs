@@ -127,13 +127,13 @@ public sealed partial class MainWindow : Window
 
         LoadSettings();
 
-        // 首次设置先进入“访问密码”，已配置则默认显示“访问保护”。
-        NavigationViewItem target = setupMode ? PasswordNavItem : ProtectionNavItem;
+        // 首次设置先进入“设置”，已配置则默认显示“访问保护”。
+        NavigationViewItem target = setupMode ? SettingsNavItem : ProtectionNavItem;
         if (!ReferenceEquals(NavView.SelectedItem, target))
         {
             NavView.SelectedItem = target;
         }
-        ShowPage(setupMode ? "password" : "protection");
+        ShowPage(setupMode ? "settings" : "protection");
 
         IntPtr hwnd = WindowNative.GetWindowHandle(this);
         Native.ShowWindow(hwnd, Native.SW_SHOW);
@@ -157,8 +157,7 @@ public sealed partial class MainWindow : Window
     private void ShowPage(string tag)
     {
         ProtectionPage.Visibility = tag == "protection" ? Visibility.Visible : Visibility.Collapsed;
-        PasswordPage.Visibility = tag == "password" ? Visibility.Visible : Visibility.Collapsed;
-        StartupPage.Visibility = tag == "startup" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
         AboutPage.Visibility = tag == "about" ? Visibility.Visible : Visibility.Collapsed;
         NewsPage.Visibility = tag == "news" ? Visibility.Visible : Visibility.Collapsed;
 
