@@ -16,6 +16,9 @@ public sealed class GuardConfig
     public List<string> ProtectedFolders { get; set; } = new();
     public bool AutoStart { get; set; }
 
+    /// <summary>启用“增强保护（EFS + ACL）”的文件夹（ProtectedFolders 的子集）。</summary>
+    public List<string> EnhancedFolders { get; set; } = new();
+
     /// <summary>已激活密钥的 SHA-256（仅存哈希，不保存明文密钥）。</summary>
     public string? LicenseHash { get; set; }
 
@@ -113,6 +116,19 @@ public sealed class ConfigStore
             normalized.Add(path);
         }
         Config.ProtectedFolders = normalized;
+
+        // 增强保护文件夹必须仍是受保护文件夹，并统一规范化。
+        Config.EnhancedFolders ??= new List<string>();
+        var enhanced = new List<string>();
+        foreach (string raw in Config.EnhancedFolders)
+        {
+            if (!PathRules.TryNormalize(raw, out string path)) continue;
+            if (!Config.ProtectedFolders.Any(x => string.Equals(x, path, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            if (enhanced.Any(x => string.Equals(x, path, StringComparison.OrdinalIgnoreCase))) continue;
+            enhanced.Add(path);
+        }
+        Config.EnhancedFolders = enhanced;
     }
 
     private void LoadProtected()
@@ -248,7 +264,26 @@ public sealed class ConfigStore
             x => string.Equals(x, p, StringComparison.OrdinalIgnoreCase));
         if (index < 0) return false;
         Config.ProtectedFolders.RemoveAt(index);
+        Config.EnhancedFolders.RemoveAll(
+            x => string.Equals(x, p, StringComparison.OrdinalIgnoreCase));
         return true;
+    }
+
+    public bool IsEnhanced(string path) =>
+        Config.EnhancedFolders.Any(x => string.Equals(x, path, StringComparison.OrdinalIgnoreCase));
+
+    public void SetEnhanced(string path, bool enabled)
+    {
+        if (!PathRules.TryNormalize(path, out string p)) return;
+        if (enabled)
+        {
+            if (!IsEnhanced(p)) Config.EnhancedFolders.Add(p);
+        }
+        else
+        {
+            Config.EnhancedFolders.RemoveAll(
+                x => string.Equals(x, p, StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     public string? FindProtectedRoot(string path) =>

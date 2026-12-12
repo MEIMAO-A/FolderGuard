@@ -162,6 +162,18 @@
                                                 Click="RemoveFolder_Click"
                                                 IsEnabled="False" />
                                     </StackPanel>
+
+                                    <ToggleSwitch x:Name="EnhancedToggle"
+                                                  Header="增强保护（EFS 加密 + ACL 限制）"
+                                                  OffContent="未启用"
+                                                  OnContent="已启用"
+                                                  IsEnabled="False"
+                                                  Toggled="EnhancedToggle_Toggled" />
+                                    <TextBlock x:Name="EnhancedHint"
+                                               Text="选中文件夹后可启用：使用 Windows EFS 加密文件内容并收紧 ACL，其他用户与 PE 无法读取；原密码遮罩保护仍然保留。仅支持 NTFS。"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
                             </Border>
 
@@ -304,7 +316,7 @@
                                     <TextBlock Text="MEIMAO-A FolderGuard 文件夹访问保护"
                                                FontSize="15" FontWeight="SemiBold"
                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                    <TextBlock Text="版本 2.4.2"
+                                    <TextBlock Text="版本 2.5.0"
                                                Style="{StaticResource SettingDescStyle}" Margin="0" />
                                 </StackPanel>
                             </Border>

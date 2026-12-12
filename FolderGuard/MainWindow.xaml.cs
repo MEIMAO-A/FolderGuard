@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
     private bool _pickerBusy;
     private bool _hidePending;
     private bool _updateBusy;
+    private bool _syncingEnhanced;
 
     public event Action? Saved;
 
@@ -258,11 +259,125 @@ public sealed partial class MainWindow : Window
         bool hasFolders = _folders.Count > 0;
         EmptyFolderHint.Visibility = hasFolders ? Visibility.Collapsed : Visibility.Visible;
         RemoveFolderButton.IsEnabled = FolderList.SelectedItem is string;
+        UpdateEnhancedToggle();
     }
 
     private void FolderList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         RemoveFolderButton.IsEnabled = FolderList.SelectedItem is string;
+        UpdateEnhancedToggle();
+    }
+
+    private void UpdateEnhancedToggle()
+    {
+        _syncingEnhanced = true;
+        try
+        {
+            if (FolderList.SelectedItem is string path)
+            {
+                bool enhanced = _store.IsEnhanced(path);
+                EnhancedToggle.IsEnabled = true;
+                EnhancedToggle.IsOn = enhanced;
+                EnhancedHint.Text = enhanced
+                    ? "已启用：文件内容由 EFS 加密，ACL 仅允许当前用户、SYSTEM 与管理员；其他用户与 PE 无法读取。原密码遮罩仍然保留。"
+                    : "未启用：启用后使用 Windows EFS 加密文件内容并收紧 ACL（仅 NTFS），其他用户与 PE 无法读取。";
+            }
+            else
+            {
+                EnhancedToggle.IsEnabled = false;
+                EnhancedToggle.IsOn = false;
+                EnhancedHint.Text = "选中一个受保护文件夹后，可启用 EFS + ACL 增强保护。";
+            }
+        }
+        finally
+        {
+            _syncingEnhanced = false;
+        }
+    }
+
+    private async void EnhancedToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_syncingEnhanced) return;
+        if (FolderList.SelectedItem is not string path) return;
+
+        bool target = EnhancedToggle.IsOn;
+        if (target == _store.IsEnhanced(path))
+        {
+            UpdateEnhancedToggle();
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = target ? "启用增强保护？" : "解除增强保护？",
+            Content = target
+                ? $"将对以下文件夹启用 EFS 加密并收紧 ACL：\n\n{path}\n\n" +
+                  "• 其他 Windows 用户与 PE 无法读取文件内容；\n" +
+                  "• 当前用户仍可在资源管理器访问（需要 FolderGuard 密码）；\n" +
+                  "• 请确保当前账户的 EFS 证书/密钥可用，丢失将无法恢复文件。\n\n继续？"
+                : $"将解密该文件夹并恢复默认 ACL：\n\n{path}\n\n继续？",
+            PrimaryButtonText = target ? "启用" : "解除",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            UpdateEnhancedToggle();
+            return;
+        }
+
+        EnhancedToggle.IsEnabled = false;
+        SetFooter(target ? "正在启用增强保护（EFS 加密 + ACL）…" : "正在解除增强保护…", isError: false);
+
+        bool ok;
+        string error = string.Empty;
+        try
+        {
+            ok = await Task.Run(() => target
+                ? FolderProtectionEnhancer.Enable(path, out error)
+                : FolderProtectionEnhancer.Disable(path, out error));
+        }
+        catch (Exception ex)
+        {
+            ok = false;
+            error = ex.Message;
+            Log.Error("切换增强保护失败", ex);
+        }
+
+        if (ok)
+        {
+            _store.SetEnhanced(path, target);
+            _store.Save();
+            SetFooter(target ? "已启用增强保护（EFS + ACL）。" : "已解除增强保护。", isError: false);
+        }
+        else
+        {
+            SetFooter("增强保护操作失败：" + error, isError: true);
+            await ShowMessageAsync("操作失败", error);
+        }
+
+        UpdateEnhancedToggle();
+    }
+
+    private async Task ShowMessageAsync(string title, string message)
+    {
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = title,
+                Content = message,
+                CloseButtonText = "关闭"
+            };
+            await dialog.ShowAsync();
+        }
+        catch
+        {
+            // ignore
+        }
     }
 
     private void AddFolder_Click(object sender, RoutedEventArgs e)
@@ -318,9 +433,22 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void RemoveFolder_Click(object sender, RoutedEventArgs e)
+    private async void RemoveFolder_Click(object sender, RoutedEventArgs e)
     {
         if (FolderList.SelectedItem is not string selected) return;
+
+        if (_store.IsEnhanced(selected))
+        {
+            SetFooter("正在解除增强保护并移除…", isError: false);
+            bool ok = await Task.Run(() => FolderProtectionEnhancer.Disable(selected, out _));
+            if (!ok)
+            {
+                SetFooter("解除增强保护失败，已取消移除。", isError: true);
+                return;
+            }
+            _store.SetEnhanced(selected, false);
+        }
+
         _folders.Remove(selected);
         FolderList.SelectedItem = null;
         UpdateFolderUi();

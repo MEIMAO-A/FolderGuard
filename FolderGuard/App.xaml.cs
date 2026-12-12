@@ -162,6 +162,30 @@ public partial class App : Application
         _tray = new TrayIcon(_uiQueue, OpenSettings, RelockNow, Quit);
         _tray.Initialize();
 
+        // 增强保护（EFS + ACL）：启动时重新应用，确保新增文件也被加密并收紧权限。
+        if (_store.Config.EnhancedFolders.Count > 0)
+        {
+            List<string> enhanced = _store.Config.EnhancedFolders.ToList();
+            _ = System.Threading.Tasks.Task.Run(() =>
+            {
+                foreach (string folder in enhanced)
+                {
+                    try
+                    {
+                        FolderProtectionEnhancer.Enable(folder, out string error);
+                        if (!string.IsNullOrEmpty(error))
+                        {
+                            Log.Warn($"启动时增强保护失败（{folder}）：{error}");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Warn($"启动时增强保护异常（{folder}）：{ex.Message}");
+                    }
+                }
+            });
+        }
+
         _engine = new GuardEngine(_store);
         _engine.Start();
 
