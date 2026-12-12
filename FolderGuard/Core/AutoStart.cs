@@ -59,9 +59,13 @@ internal static class AutoStart
             {
                 // 清除“启动应用被禁用”的 StartupApproved 标记，确保设置里是开启状态。
                 DeleteStartupApproved();
+
+                // Run 项已足够启动；删除 ONLOGON 任务，避免登录时同时启动两份实例。
+                DeleteTask();
             }
 
-            bool taskOk = CreateTask(command);
+            // 只有 Run 项写入失败时才用计划任务兜底。
+            bool taskOk = !runOk && CreateTask(command);
 
             if (!runOk && !taskOk)
             {

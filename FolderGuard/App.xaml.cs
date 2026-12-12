@@ -26,6 +26,7 @@ public partial class App : Application
     private System.Threading.Timer? _guardTimer;
     private System.Threading.Timer? _recordingTimer;
     private RecordingNoticeWindow? _recordingNotice;
+    private readonly DateTime _startedAt = DateTime.UtcNow;
     private bool _recordingActive;
     private List<string> _recordingProcesses = new();
 
@@ -92,7 +93,7 @@ public partial class App : Application
             Environment.Exit(0);
             return;
         }
-        _singleInstance.SecondInstanceActivated += () => _uiQueue.TryEnqueue(OpenSettings);
+        _singleInstance.SecondInstanceActivated += () => _uiQueue.TryEnqueue(HandleSecondInstance);
 
         // 供三进程守卫判断主程序是否存活（进程退出后命名事件自动消失）。
         try
@@ -289,6 +290,18 @@ public partial class App : Application
             Log.Error("创建保活窗口失败", ex);
             return null;
         }
+    }
+
+    private void HandleSecondInstance()
+    {
+        // 开机时 Run 与旧版计划任务可能同时启动，第二实例不应弹出“打开设置”密码框。
+        if (_store?.Config.StartMinimized == true &&
+            (DateTime.UtcNow - _startedAt).TotalSeconds < 20)
+        {
+            _tray?.ShowBalloon("FolderGuard 已在运行", "保护正在系统托盘后台运行。");
+            return;
+        }
+        OpenSettings();
     }
 
     private async void OpenSettings()
