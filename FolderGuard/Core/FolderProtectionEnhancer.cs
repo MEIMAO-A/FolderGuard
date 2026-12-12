@@ -49,12 +49,26 @@ internal static class FolderProtectionEnhancer
 
             Log.Info($"开始启用增强保护（EFS+ACL）：{folder}");
 
-            int cipher = RunTool("cipher.exe", $"/e /s:\"{folder}\" /q");
-            if (cipher != 0)
+            // /i：忽略无法处理的系统文件（例如 desktop.ini），继续加密其余文件。
+            int cipher = RunTool("cipher.exe", $"/e /s:\"{folder}\" /i /q");
+            bool encrypted = HasEncryptedAttribute(folder);
+            if (!encrypted)
             {
-                error = $"EFS 加密失败（cipher 退出码 {cipher}）";
+                RunTool("cipher.exe", $"/e /a:\"{folder}\" /q");
+                encrypted = HasEncryptedAttribute(folder);
+            }
+
+            if (!encrypted)
+            {
+                error = $"EFS 加密失败（cipher 退出码 {cipher}，文件夹未能加密）";
                 Log.Warn(error);
                 return false;
+            }
+
+            int unencrypted = CountUnencryptedFiles(folder);
+            if (unencrypted > 0)
+            {
+                Log.Warn($"文件夹 {folder} 中有 {unencrypted} 个文件未能加密（可能为系统文件/无权限），已跳过");
             }
 
             string user = CurrentUser;
@@ -116,14 +130,29 @@ internal static class FolderProtectionEnhancer
 
             Log.Info($"开始解除增强保护（解密 + 恢复 ACL）：{folder}");
 
-            int cipher = RunTool("cipher.exe", $"/d /s:\"{folder}\" /q");
-            int acl = RunTool("icacls.exe", $"\"{folder}\" /reset /T /C /Q");
-
-            if (cipher != 0 || acl != 0)
+            int cipher = RunTool("cipher.exe", $"/d /s:\"{folder}\" /i /q");
+            if (HasEncryptedAttribute(folder))
             {
-                error = $"解除增强保护未完全成功（cipher={cipher}, icacls={acl}）";
+                RunTool("cipher.exe", $"/d /a:\"{folder}\" /q");
+            }
+
+            int acl = RunTool("icacls.exe", $"\"{folder}\" /reset /T /C /Q");
+            if (acl != 0)
+            {
+                Log.Warn($"恢复 ACL 时有部分文件失败（icacls 退出码 {acl}），已继续");
+            }
+
+            if (HasEncryptedAttribute(folder))
+            {
+                error = $"解除增强保护失败（cipher 退出码 {cipher}，文件夹仍处于加密状态）";
                 Log.Warn(error);
                 return false;
+            }
+
+            int encryptedFiles = CountEncryptedFiles(folder);
+            if (encryptedFiles > 0)
+            {
+                Log.Warn($"文件夹 {folder} 中有 {encryptedFiles} 个文件未能解密（可能为系统文件/无权限），已跳过");
             }
 
             Log.Info($"已解除增强保护：{folder}");
@@ -149,6 +178,66 @@ internal static class FolderProtectionEnhancer
         {
             return false;
         }
+    }
+
+    private static bool HasEncryptedAttribute(string path)
+    {
+        try
+        {
+            return (File.GetAttributes(path) & FileAttributes.Encrypted) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static int CountUnencryptedFiles(string folder)
+    {
+        int count = 0;
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    if (!HasEncryptedAttribute(file)) count++;
+                }
+                catch
+                {
+                    // ignore
+                }
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+        return count;
+    }
+
+    private static int CountEncryptedFiles(string folder)
+    {
+        int count = 0;
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    if (HasEncryptedAttribute(file)) count++;
+                }
+                catch
+                {
+                    // ignore
+                }
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+        return count;
     }
 
     private static int RunTool(string fileName, string arguments)
