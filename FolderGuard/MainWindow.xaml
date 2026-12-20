@@ -317,7 +317,7 @@
                                     <TextBlock Text="MEIMAO-A FolderGuard 文件夹访问保护"
                                                FontSize="15" FontWeight="SemiBold"
                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                    <TextBlock Text="版本 2.7.1"
+                                    <TextBlock Text="版本 2.8.0"
                                                Style="{StaticResource SettingDescStyle}" Margin="0" />
                                 </StackPanel>
                             </Border>

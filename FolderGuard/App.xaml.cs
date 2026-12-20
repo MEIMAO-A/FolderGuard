@@ -119,54 +119,11 @@ public partial class App : Application
             ConfigProtector.ProtectFile(AppPaths.DefaultBackupPath);
         }
 
-        // 激活状态缓存兜底：配置副本可能因 ACL/升级/回写失败丢失 LicenseHash，
-        // 此时从本地缓存恢复，避免每次启动都重新输入激活密钥。
-        if (!LicenseManager.IsActivated(_store.Config.LicenseHash))
-        {
-            string? cached = LicenseState.Load();
-            if (LicenseManager.IsActivated(cached))
-            {
-                _store.Config.LicenseHash = cached;
-                Log.Info("从本地激活缓存恢复激活状态");
-                try
-                {
-                    _store.Save();
-                }
-                catch (Exception ex)
-                {
-                    Log.Warn($"激活缓存回写配置失败：{ex.Message}");
-                }
-            }
-        }
-        else
-        {
-            LicenseState.Save(_store.Config.LicenseHash!);
-        }
-
-        // 激活校验：未激活时要求输入激活密钥（密钥只存哈希，不开源明文）。
-        if (!LicenseManager.IsActivated(_store.Config.LicenseHash))
-        {
-            if (autoStart)
-            {
-                Log.Info("未激活，跳过自动启动");
-                AppLifecycle.MarkExited();
-                Environment.Exit(0);
-                return;
-            }
-
-            var activation = new ActivationWindow(_store);
-            bool activated = await activation.ShowAsync();
-            if (!activated || !LicenseManager.IsActivated(_store.Config.LicenseHash))
-            {
-                Log.Info("用户取消激活，程序退出");
-                Environment.Exit(0);
-                return;
-            }
-            Log.Info("激活成功");
-        }
+        // 激活密钥已取消：程序无需激活即可使用。
+        Log.Info("已取消激活密钥限制，直接启动");
 
         // 自愈：如果配置里开启了开机自启，启动时确保计划任务存在且指向当前程序。
-        if (_store.Config.AutoStart)
+        if (_store.Config.AutoStart && !AppMode.IsUwpHelper)
         {
             try
             {
@@ -216,32 +173,35 @@ public partial class App : Application
             _ => CheckRecordingState(),
             null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
 
-        if (_store.IsConfigured)
+        if (_store.IsConfigured && !AppMode.IsUwpHelper)
         {
             ProtectionInstaller.EnsureWatchdog();
             GuardTrio.EnsureRunning();
         }
         _keepAliveWindow = CreateKeepAliveWindow();
 
-        // 进程保护：主程序周期性确保三进程守卫存活（参考 ShutdownTimer 的 MainTick）。
-        _guardTimer = new System.Threading.Timer(
-            _ =>
-            {
-                try
+        if (!AppMode.IsUwpHelper)
+        {
+            // 进程保护：主程序周期性确保三进程守卫存活（参考 ShutdownTimer 的 MainTick）。
+            _guardTimer = new System.Threading.Timer(
+                _ =>
                 {
-                    if (_store?.IsConfigured == true) GuardTrio.EnsureRunning();
-                }
-                catch
-                {
-                    // ignore
-                }
-            },
-            null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+                    try
+                    {
+                        if (_store?.IsConfigured == true) GuardTrio.EnsureRunning();
+                    }
+                    catch
+                    {
+                        // ignore
+                    }
+                },
+                null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
 
-        // 自动更新：启动 5 秒后检查一次，之后每 6 小时检查。
-        _updateTimer = new System.Threading.Timer(
-            _ => { _ = AutoCheckAsync(); },
-            null, TimeSpan.FromSeconds(5), TimeSpan.FromHours(6));
+            // 自动更新：启动 5 秒后检查一次，之后每 6 小时检查。
+            _updateTimer = new System.Threading.Timer(
+                _ => { _ = AutoCheckAsync(); },
+                null, TimeSpan.FromSeconds(5), TimeSpan.FromHours(6));
+        }
 
         UpdateTrayStatus();
 
@@ -250,7 +210,8 @@ public partial class App : Application
             Log.Info($"启动完成：{_store.FolderCount} 个受保护文件夹");
 
             // 启动后最小化（默认开启）：不弹出设置窗口；开机自启时无论如何都不弹窗。
-            if (!_store.Config.StartMinimized && !autoStart)
+            // UWP 全信任助手由前台显式启动时，直接显示设置界面。
+            if (AppMode.IsUwpHelper || (!_store.Config.StartMinimized && !autoStart))
             {
                 ShowSettingsWindow(setupMode: false);
             }
@@ -353,7 +314,7 @@ public partial class App : Application
     {
         _engine?.Refresh();
         UpdateTrayStatus();
-        if (_store?.IsConfigured == true)
+        if (_store?.IsConfigured == true && !AppMode.IsUwpHelper)
         {
             ProtectionInstaller.EnsureWatchdog();
             GuardTrio.EnsureRunning();
