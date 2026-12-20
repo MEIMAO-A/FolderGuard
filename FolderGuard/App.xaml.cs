@@ -123,7 +123,7 @@ public partial class App : Application
         Log.Info("已取消激活密钥限制，直接启动");
 
         // 自愈：如果配置里开启了开机自启，启动时确保计划任务存在且指向当前程序。
-        if (_store.Config.AutoStart && !AppMode.IsUwpHelper)
+        if (_store.Config.AutoStart)
         {
             try
             {
@@ -173,14 +173,14 @@ public partial class App : Application
             _ => CheckRecordingState(),
             null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
 
-        if (_store.IsConfigured && !AppMode.IsUwpHelper)
+        if (_store.IsConfigured)
         {
             ProtectionInstaller.EnsureWatchdog();
             GuardTrio.EnsureRunning();
         }
         _keepAliveWindow = CreateKeepAliveWindow();
 
-        if (!AppMode.IsUwpHelper)
+        if (true)
         {
             // 进程保护：主程序周期性确保三进程守卫存活（参考 ShutdownTimer 的 MainTick）。
             _guardTimer = new System.Threading.Timer(
@@ -210,8 +210,7 @@ public partial class App : Application
             Log.Info($"启动完成：{_store.FolderCount} 个受保护文件夹");
 
             // 启动后最小化（默认开启）：不弹出设置窗口；开机自启时无论如何都不弹窗。
-            // UWP 全信任助手由前台显式启动时，直接显示设置界面。
-            if (AppMode.IsUwpHelper || (!_store.Config.StartMinimized && !autoStart))
+            if (!_store.Config.StartMinimized && !autoStart)
             {
                 ShowSettingsWindow(setupMode: false);
             }
@@ -314,7 +313,7 @@ public partial class App : Application
     {
         _engine?.Refresh();
         UpdateTrayStatus();
-        if (_store?.IsConfigured == true && !AppMode.IsUwpHelper)
+        if (_store?.IsConfigured == true)
         {
             ProtectionInstaller.EnsureWatchdog();
             GuardTrio.EnsureRunning();

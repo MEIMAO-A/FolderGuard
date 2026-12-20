@@ -748,7 +748,7 @@ public sealed partial class MainWindow : Window
             config.StartMinimized = StartMinimizedSwitch.IsOn;
 
             _store.Save();
-            bool autoStartOk = AppMode.IsUwpHelper || AutoStart.SetEnabled(AutoStartSwitch.IsOn, _store.FilePath);
+            bool autoStartOk = AutoStart.SetEnabled(AutoStartSwitch.IsOn, _store.FilePath);
 
             ClearPasswordFields();
             if (!autoStartOk && AutoStartSwitch.IsOn)

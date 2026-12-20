@@ -34,7 +34,7 @@ public static class Program
         if (!ProcessIntegrity.IsElevated &&
             (args.Length == 0 || args.Any(a => a == "--autostart")))
         {
-            if (!AppMode.IsUwpHelper && ElevationLauncher.TryStartElevatedTask())
+            if (ElevationLauncher.TryStartElevatedTask())
             {
                 return 0;
             }
