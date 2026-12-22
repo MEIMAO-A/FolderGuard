@@ -2,7 +2,7 @@
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <assemblyIdentity version="1.0.0.0" name="FolderGuard.app" />
 
-  <!-- asInvoker：双击时不弹 UAC；由程序自己通过“最高权限计划任务”静默提权运行。 -->
+  <!-- asInvoker：FolderGuard 现在只是 ShutdownTimer 的跳转入口，不再注册任何提权或常驻计划任务。 -->
 
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>

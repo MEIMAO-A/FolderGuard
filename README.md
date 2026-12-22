@@ -1,78 +1,78 @@
-# MEIMAO-A FolderGuard 文件夹访问保护
+# MEIMAO-A FolderGuard · ShutdownTimer 跳转入口（v3.0.0）
 
-**MEIMAO-A FolderGuard** 是 MEIMAO-A 出品的文件夹访问保护工具。在 Windows 资源管理器中打开受保护文件夹时，显示全屏 Acrylic 密码遮罩，密码错误或取消则自动返回上一级。配套极保护机制（AES 加密配置、10 个随机冗余副本、ACL、SYSTEM 看门狗、三进程互相守护、自动更新）。
+> **FolderGuard 的独立功能版本自 v3.0.0 起停止维护。**
+> 访问密码、受保护文件夹、嵌套子文件夹分级保护、单独文件夹密码、EFS + ACL 增强保护、录屏检测与顶部提示、文件夹保护管理页，现已全部内置到 **ShutdownTimer 正式版 / 教育版 / 定制版**。
 
-> 界面：WinUI 3 / Windows App SDK 1.5，Fluent 风格 + 亚克力，右下角版权 `© MEIMAO-A 版权所有`。
+- 当前版本：`v3.0.0`（跳转版）
+- 当前定位：只负责**检测、提示更新、下载/更新并打开 ShutdownTimer**
+- 安装包：`FolderGuard-win-x64.zip`（解压运行 `FolderGuard.exe`，无独立守护、无开机自启）
+- 新的文件夹保护代码与使用方式：见 [MEIMAO-A/ShutdownTimer](https://github.com/MEIMAO-A/ShutdownTimer)、[ShutdownTimer-Edu](https://github.com/MEIMAO-A/ShutdownTimer-Edu)、[ShutdownTimer-Custom](https://github.com/MEIMAO-A/ShutdownTimer-Custom)
+- 历史版本：本仓库 `v2.8.1` 及更早的 Release 保留作记录，但在升级到 v3.0.0 后**不要继续使用旧版独立 FolderGuard**。
 
-## 激活
+## v3.0.0 的行为
 
-本软件需要 **MEIMAO-A FolderGuard 激活密钥**才能使用：首次启动或升级后需输入；明文密钥不开源，程序与配置只保存 SHA-256 哈希。
+启动 `FolderGuard.exe` 后：
 
-## 功能
+1. **检测任一 ShutdownTimer 已安装或正在运行**：
+   - 检测正式版 `ShutdownTimer`、教育版 `ShutdownTimer-Edu`、定制版 `ShutdownTimer-Custom`；
+   - 来源包括正在运行的进程、常见安装目录（`%LOCALAPPDATA%\Programs\...`、`%LOCALAPPDATA%\ShutdownTimer[-Edu/-Custom]\app` 等）、卸载注册表项、旧版共享的上次运行路径以及常见目录中的便携解压目录；
+   - 任一版本存在即视为“已安装”，不会强制只认正式版。
+2. **已安装旧版本（尚未内置 FolderGuard）**：
+   - 界面会先以醒目提示要求更新 ShutdownTimer 后使用；
+   - 点击 **「更新并打开」**：从 `MEIMAO-A` 下对应的 ShutdownTimer 仓库获取最新版 Release，下载并校验 SHA-256，替换原安装目录，然后打开新版本；
+   - 也可点 **「直接打开」** 使用现有版本；如果旧版本正在运行，会提示先从托盘退出后更新，并允许打开当前运行版本。
+3. **已安装的是已内置 FolderGuard 的新版本**：直接点 **「打开 ShutdownTimer」**。
+4. **没有检测到任何版本**：自动下载并安装**正式版** `MEIMAO-A/ShutdownTimer` 的最新 Release，然后打开。安装位置为 `%LOCALAPPDATA%\Programs\ShutdownTimer`。
 
-- 激活密钥校验 + 加密配置保存；
-- 资源管理器文件夹访问保护：打开受保护目录即弹出全屏密码遮罩，完全遮盖文件内容；
-- 密码错误 / 取消 → 自动导航回上一级；
-- 设置界面（访问保护 / 访问密码 / 启动与运行 / 资讯 / 关于），亚克力卡片、无渐变；
-- 「资讯」页面：仅显示 MEIMAO-A/FolderGuard 的 GitHub Release 动态；
-- 仅保护遮罩置顶，设置与密码验证窗口可被其他窗口遮挡；
-- 配置文件 AES-256-GCM 加密存储，10 个按 MachineGuid 计算的随机位置冗余，DPAPI 保护 AES 密钥；
-- 配置目录 NTFS ACL：普通用户无法删除/重命名配置；
-- SYSTEM 看门狗：配置被删除后自动从备份/副本恢复；
-- 三进程互相守护：`FolderGuard.G1/G2/G3.exe` 同时运行，任一被结束由其余两个重启；
-- 进程保活计划任务 + 主动退出标记（退出软件后不会被再次拉起）；
-- 自动更新：启动检查 + 关于页手动检查，下载新版本后退出程序运行更新脚本。
+下载说明：
 
-## 仓库结构
+- 下载 Release ZIP 时按顺序尝试可用的 GitHub 加速镜像，最后回退到 GitHub 原始地址；
+- 支持断点续传与多地址重试；用 Release 资产的 `digest`（或随附的 `.sha256` 文件）做 SHA-256 校验；
+- 解压前校验 ZIP 条目路径，避免路径穿越；检查包内确有 `ShutdownTimer.exe`；
+- 更新时先将旧目录备份，再换入新目录；失败会回退旧目录，成功后再清理备份；
+- 运行中的 ShutdownTimer 不会被强行覆盖；此时更新会被安全拒绝并给出提示。
 
-```
-FolderGuard/              WinUI 3 主程序（FolderGuard.csproj）
-FolderGuard.Guard/        三进程守护（FolderGuard.Guard.csproj，单文件 console）
-README.md                 本文件
-LICENSE                   MIT
-```
+## 旧版 FolderGuard 的清理
 
-详细使用说明、极保护安装/卸载、安全边界与排错见 [FolderGuard/README.md](FolderGuard/README.md)。
+v3.0.0 启动时会尝试停止旧 FolderGuard 的独立常驻组件：
 
-## 构建
+- 移除旧版写入的 `HKCU\...\Run\FolderGuard` 开机启动项；
+- 删除旧版计划任务 `FolderGuard-Launch`、`FolderGuard-AutoStart`、`FolderGuard-KeepAlive`、`FolderGuard-Watchdog`；
+- 结束旧的 `FolderGuard` / `FolderGuard.G1/G2/G3` / `FolderGuard.Guard` / `FolderGuard.Updater` 进程。
 
-环境要求：
+**不会删除或修改** FolderGuard 的访问密码、受保护文件夹设置、单独密码、EFS 加密、ACL 或任何受保护文件。原 `%ProgramData%\FolderGuard\config.json` 的加密配置会由新版 ShutdownTimer 的内置保护引擎继续使用，所以升级后无需重新设置。
 
-- Windows 10 1809+ / Windows 11 x64
-- .NET SDK 8.0+（本项目使用 .NET 10 SDK 构建验证）
-- 首次还原会从 NuGet 下载 Windows App SDK 1.5（`Microsoft.WindowsAppSDK 1.5.240627000`）
+如果旧版曾启用“极保护”，会残留高权限看门狗或 SYSTEM/高权限计划任务，普通权限无法移除；入口会显示一次说明并请求 Windows UAC，确认后以管理员权限完成清理。拒绝 UAC 或清理失败不影响跳转 ShutdownTimer，下次启动入口可再次尝试。
 
-主程序（WinUI 3，自包含、免打包）：
+> 如果你的杀毒/安全策略阻止下载或替换程序文件，请手动打开发布页下载 ZIP，退出旧 ShutdownTimer 后覆盖原目录，再运行 `ShutdownTimer.exe`。
+
+## 三版差异与 FolderGuard 的去向
+
+- `MEIMAO-A/ShutdownTimer`：正式版，最新内置 FolderGuard 的版本 `v2.3.0.0`。
+- `MEIMAO-A/ShutdownTimer-Edu`：教育分支版，最新 `v1.3.0.0`。
+- `MEIMAO-A/ShutdownTimer-Custom`：定制版，最新 `v1.3.0.0`。
+
+三版全部完整包含文件夹保护，不因版本删减。FolderGuard 原来的访问密码（ML-KEM-768 + AES-256-GCM 保护 PBKDF2 验证数据）、EFS + ACL、录屏检测、独立设置等均已移入 ShutdownTimer；本仓库 v3.0.0 的程序中不再包含这些保护引擎、托盘常驻、独立更新器或三进程守护。
+
+## 从源码构建（入口）
+
+要求：Windows 10 1809+ / Windows 11 x64、.NET SDK 8.0、可还原 Microsoft.WindowsAppSDK 1.5 与 Windows SDK BuildTools。
 
 ```powershell
-dotnet build FolderGuard/FolderGuard.csproj -c Release -p:Platform=x64
+dotnet publish FolderGuard\FolderGuard.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -o publish\launcher
 ```
 
-三进程守护（自包含单文件）：
+将 `publish\launcher` 下的全部文件保留根目录结构压缩为 `FolderGuard-win-x64.zip`。程序为 WinUI 3 解包、自包含发布，不依赖目标机另行安装 .NET 或 Windows App Runtime。
 
-```powershell
-dotnet publish FolderGuard.Guard/FolderGuard.Guard.csproj -c Release -r win-x64 --self-contained true
-```
+### 内部 QA 环境变量（仅测试用）
 
-构建后把 `FolderGuard.Guard.exe` 复制到主程序输出目录，安装时程序会把它复制为 `FolderGuard.G1/G2/G3.exe` 并启动。
+以下环境变量供发布前的自动化/隔离验证使用，普通用户不需要设置：
 
-## 安装与使用
+- `FOLDERGUARD_LAUNCHER_TEST_ROOT`：把检测范围、默认安装目录与日志隔离到指定目录，不读写真实系统探测结果；
+- `FOLDERGUARD_LAUNCHER_SKIP_CLEANUP=1`：跳过对旧版系统组件的清理；
+- `FOLDERGUARD_ST_MANIFEST_BASE`：覆盖 Release API 根地址（默认 `https://api.github.com/repos/MEIMAO-A`），可对接本地 mock 发布源。
 
-1. 以普通用户运行主程序（或复制输出目录到 `%LOCALAPPDATA%\Programs\FolderGuard`）；
-2. 首次启动设置访问密码并添加受保护文件夹；
-3. 需要极保护时，以管理员运行 `FolderGuard/安装极保护.cmd`（注册 SYSTEM 看门狗、保活任务并启动三进程守护）；
-4. 卸载极保护：`FolderGuard/卸载极保护.cmd`。
-
-> 程序默认自包含部署，不依赖目标机安装 .NET 运行时。
-
-## 安全边界
-
-本程序是**界面层访问限制**，不是文件系统加密或安全沙箱：
-
-- 遮罩由用户态轮询 + WinEvent 触发，存在约 100–250ms 检测延迟；
-- 仅覆盖 Windows 资源管理器（`CabinetWClass`），第三方文件管理器/命令行不在覆盖范围；
-- 管理员仍可停用计划任务、卸载极保护或结束进程；要实现更强防护需要签名内核驱动（本仓库不包含）；
-- 需要对文件内容真正保密，请配合 BitLocker / EFS / VeraCrypt 等加密方案使用。
+我们已用隔离测试验证：未安装时自动下载/校验/安装/打开正式版；检测到旧版时点击「更新并打开」成功替换并打开；已内置 FolderGuard 的新版直接打开；自定义版也能被识别。
 
 ## 许可证
 
