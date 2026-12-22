@@ -7,6 +7,7 @@
 - 当前定位：只负责**检测、提示更新、下载/更新并打开 ShutdownTimer**
 - 安装包：`FolderGuard-win-x64.zip`（解压运行 `FolderGuard.exe`，无独立守护、无开机自启）
 - 新的文件夹保护代码与使用方式：见 [MEIMAO-A/ShutdownTimer](https://github.com/MEIMAO-A/ShutdownTimer)、[ShutdownTimer-Edu](https://github.com/MEIMAO-A/ShutdownTimer-Edu)、[ShutdownTimer-Custom](https://github.com/MEIMAO-A/ShutdownTimer-Custom)
+- 三个 ShutdownTimer 新版本同时在 `MEIMAO-A` 与原来的 `MEIMAOA` 仓库发布；本入口始终从 `MEIMAO-A` 获取最新正式版 / 对应版本渠道的最新版。
 - 历史版本：本仓库 `v2.8.1` 及更早的 Release 保留作记录，但在升级到 v3.0.0 后**不要继续使用旧版独立 FolderGuard**。
 
 ## v3.0.0 的行为
